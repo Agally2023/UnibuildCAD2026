@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabase';
 import { backend } from '../lib/backend';
 import { status, type Status } from '../lib/licence';
 import { canInstall, install, isInstalled, onInstallChange } from '../lib/pwa';
-import { lastProject, loadRecents, rememberProject, session, togglePin, type Recents } from '../lib/session';
+import { lastFor, loadRecents, rememberFor, rememberProject, session, togglePin, type Recents } from '../lib/session';
 import { C } from '../lib/theme';
 
 const REL = 'https://github.com/Agally2023/UnibuildCAD2026/releases/latest/download';
@@ -56,12 +56,12 @@ export default function Start() {
   }, []);
   useEffect(() => { void load(); void status().then(setSt); void supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? '')); return onInstallChange(() => setInst(canInstall())); }, [load]);
 
-  const go = useCallback((route: string, id: string) => { rememberProject(id); session.autoOpened = true; router.push(route as any); }, [router]);
+  const go = useCallback((route: string, id: string, ws?: string) => { rememberProject(id); if (ws) rememberFor(ws, id); session.autoOpened = true; router.push(route as any); }, [router]);
   const start = useCallback(async (w: Ws, fresh: boolean) => {
     if (busy) return; setBusy(true); setErr('');
     try {
       let id: string | null = null;
-      if (!fresh) { const last = await lastProject(); id = projects.find(p => p.id === last)?.id ?? null; }
+      if (!fresh) { const last = await lastFor(w.id); id = projects.find(p => p.id === last)?.id ?? null; }
       if (!id) {
         const n = projects.filter(p => p.name.startsWith(w.name)).length;
         const made = await supabase.from('projects').insert({ name: n ? `${w.name} ${n + 1}` : w.name }).select('id').single();
@@ -70,7 +70,7 @@ export default function Start() {
         await supabase.from('stories').insert({ project_id: id, name: 'Ground floor', elevation_m: 0, height_m: 3.6 });
         void load();
       }
-      go(w.open(id), id);
+      go(w.open(id), id, w.id);
     } finally { setBusy(false); }
   }, [busy, projects, go, load]);
 
