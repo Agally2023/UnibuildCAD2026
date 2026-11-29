@@ -1,6 +1,10 @@
 // Run with:  npx tsx tests/run.ts
 // Analytical benchmarks and regression checks. Closed-form results are exact textbook values, not approximations.
 import { readFileSync } from 'fs';
+import { LocalDb } from '../lib/localdb';
+import { ed25519 } from '@noble/curves/ed25519';
+import { dayOf, packKey, parseKey, payloadBytes } from '../lib/licence';
+const pend: Promise<unknown>[] = [];
 import { threadMesh as FTH, extrudeEdges as FX, latheAt as FL, holeProfile as FH, loft as FLOFT, sweepTube as FSW, mirrorMesh as FM, insetRegions as FI } from '../lib/feat';
 import { MECH_TEMPLATES } from '../lib/mechlib';
 import { drawingSvg, edgePieces, callouts } from '../lib/drawing';
@@ -1278,5 +1282,57 @@ ok('mep: no plant gives a clear message', planMep({ els: [mel('o', 'fixture', { 
   ok('thread: joining a ridge onto a shank rebuilds (' + msg + ')', !!rb);
   if (rb) { const plain = Math.PI * 25 * 20; ok('thread: the threaded shank is heavier than the plain one and wider than the core', vol3(rb.mesh) > plain * 1.005 && bnds(rb.mesh).max[0] > 5.8); }
 }
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+
+{
+  console.log('\nOffline database');
+  let saves = 0; const db = new LocalDb(null, () => { saves++; });
+  const c: any = db.client(() => ({ email: 'me@here' }));
+  pend.push((async () => {
+    const pr = await c.from('projects').insert({ name: 'Tower' }).select('id').single();
+    ok('local db: insert returns the new id and fills defaults', !pr.error && typeof pr.data.id === 'string' && db.tables.projects[0].currency === 'KES' && saves > 0);
+    const id = pr.data.id;
+    const bad = await c.from('projects').insert({});
+    ok('local db: a missing required column is an error, as in Postgres', !!bad.error && /name/.test(bad.error.message));
+    const s1 = await c.from('stories').insert({ project_id: id, name: 'Ground', elevation_m: 0 }).select('id').single();
+    const dup = await c.from('stories').insert({ project_id: id, name: 'Again', elevation_m: 0 });
+    ok('local db: two storeys at one elevation are refused', !s1.error && dup.error?.code === '23505');
+    const els = await c.from('elements').insert([1, 2, 3].map(i => ({ project_id: id, story_id: s1.data.id, type: 'wall', discipline: 'architecture', geometry: { i }, properties: i === 2 ? { auto: true } : {} }))).select('id');
+    ok('local db: array insert returns every id', els.data.length === 3);
+    const sel = await c.from('elements').select('id,geometry').eq('project_id', id).order('updated_at');
+    ok('local db: select keeps only the asked columns', sel.data.length === 3 && Object.keys(sel.data[0]).join() === 'id,geometry');
+    const cnt = await c.from('elements').select('id', { count: 'exact', head: true }).eq('project_id', id);
+    ok('local db: head count returns a count and no rows', cnt.count === 3 && cnt.data === null);
+    const up = await c.from('elements').update({ geometry: { i: 99 } }).eq('id', els.data[0].id);
+    const one = await c.from('elements').select('version,geometry').eq('id', els.data[0].id).single();
+    ok('local db: update changes the row and bumps its version', !up.error && one.data.geometry.i === 99 && one.data.version === 2);
+    await c.from('elements').delete().eq('project_id', id).eq('story_id', s1.data.id).contains('properties', { auto: true });
+    ok('local db: delete with a jsonb contains filter removes only the match', db.tables.elements.length === 2);
+    await c.from('elements').delete().in('id', [els.data[0].id]);
+    ok('local db: delete with an id list', db.tables.elements.length === 1);
+    const lib = await c.from('library_items').select('id,category,name,specs,unit_cost');
+    ok('local db: the starter library is there', lib.data.length >= 10 && lib.data.some((r: any) => r.name === 'Concrete C30/37'));
+    const none = await c.from('projects').select('name').eq('id', 'nope').single();
+    ok('local db: single with no row is an error', !!none.error && none.data === null);
+    await c.from('issues').insert({ project_id: id, title: 'Clash', element_a: els.data[2].id });
+    ok('local db: issue defaults are open and hard', db.tables.issues[0].status === 'open' && db.tables.issues[0].severity === 'hard');
+    const del = await c.from('projects').delete().eq('id', id).select('id');
+    ok('local db: deleting a project removes its storeys, elements and issues', del.data.length === 1 && db.tables.stories.length === 0 && db.tables.elements.length === 0 && db.tables.issues.length === 0);
+    const u = await c.auth.getUser(); ok('local db: the on-device user has the owner name', u.data.user.email === 'me@here');
+    const ch = c.channel('x').on('postgres_changes', {}, () => {}).subscribe(); ok('local db: realtime channel calls are accepted and do nothing', !!ch);
+  })().catch(e => ok('local db: ' + e.message, false)));
+}
+
+console.log('\nProduct keys');
+{
+  const priv = ed25519.utils.randomPrivateKey(), pub = Array.from(ed25519.getPublicKey(priv)).map(x => x.toString(16).padStart(2, '0')).join('');
+  const now = new Date('2026-12-01T00:00:00Z');
+  const mk = (days: number, name = 'Evans Odundo', ed = 1) => { const pl = payloadBytes({ edition: ed, issuedDay: dayOf(now), expiresDay: days ? dayOf(now) + days : 0, serial: 123456, name }); return packKey(pl, ed25519.sign(pl, priv)); };
+  const good = parseKey(mk(365), now, pub); ok('licence: valid key accepted', good.ok && good.licence.name === 'Evans Odundo' && good.licence.edition === 'Professional');
+  const perp = parseKey(mk(0, 'Victory Farms', 3), now, pub); ok('licence: perpetual team key', perp.ok && perp.licence.expires === null && perp.licence.edition === 'Team');
+  const k = mk(365); const bad = k.slice(0, 12) + (k[12] === 'A' ? 'B' : 'A') + k.slice(13); ok('licence: altered key rejected', !parseKey(bad, now, pub).ok);
+  ok('licence: key from another maker rejected', !parseKey(mk(365), now).ok);
+  ok('licence: expired key rejected', !parseKey(mk(10), new Date(now.getTime() + 20 * 86400000), pub).ok);
+  ok('licence: typed with spaces and lower case', parseKey(mk(365).toLowerCase().replace(/-/g, '  '), now, pub).ok);
+  ok('licence: nonsense rejected', !parseKey('hello', now, pub).ok && !parseKey('UB1-AAAA', now, pub).ok);
+}
+Promise.all(pend).then(() => { console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0); });

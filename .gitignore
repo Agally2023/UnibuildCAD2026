@@ -9,3 +9,11 @@ android
 ios
 *.log
 .DS_Store
+
+keys/
+*.key
+desktop/app/
+desktop/release/
+desktop/node_modules/
+mobile/node_modules/
+mobile/android/

@@ -1,0 +1,95 @@
+# Builds the two setups and attaches them to a GitHub Release:
+#   Unibuild-CAD-Setup.exe   Windows installer (works offline)
+#   Unibuild-CAD.apk         Android app (works offline)
+# Runs when a tag such as v0.2.0 is pushed, or from Actions > Release setups > Run workflow.
+name: Release setups
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Release tag to publish to', default: 'latest-build', required: true }
+permissions:
+  contents: write
+concurrency: { group: release, cancel-in-progress: false }
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run build:web
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist }
+
+  windows:
+    needs: web
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: desktop/app }
+      - name: Build the installer
+        working-directory: desktop
+        run: |
+          npm install
+          npx electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: desktop/release/Unibuild-CAD-Setup.exe }
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - name: Make the Android project
+        working-directory: mobile
+        run: |
+          npm install
+          npx cap add android
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          cp -r ../android-res/* android/app/src/main/res/
+          npx cap sync android
+      - name: Build the app
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon assembleRelease
+      - name: Sign the app
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          # With the secrets set, every release is signed with your own key so updates install over the old app.
+          # Without them, a new key is made for this build.
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > ks.jks; PASS="$KEYSTORE_PASS"; ALIAS=unibuild
+          else PASS=unibuild-build; ALIAS=unibuild; keytool -genkeypair -keystore ks.jks -alias unibuild -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PASS" -keypass "$PASS" -dname "CN=Unibuild CAD"; fi
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          UNSIGNED=$(ls mobile/android/app/build/outputs/apk/release/*.apk | head -1)
+          $BT/zipalign -f -p 4 "$UNSIGNED" aligned.apk
+          $BT/apksigner sign --ks ks.jks --ks-key-alias "$ALIAS" --ks-pass pass:"$PASS" --out Unibuild-CAD.apk aligned.apk
+          $BT/apksigner verify Unibuild-CAD.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: Unibuild-CAD.apk }
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - name: Publish
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Unibuild CAD $TAG" --notes "Windows setup (Unibuild-CAD-Setup.exe) and Android app (Unibuild-CAD.apk). Both work offline. Enter your product key, or use the 30-day trial."
+          gh release upload "$TAG" out/windows/Unibuild-CAD-Setup.exe out/android/Unibuild-CAD.apk --clobber

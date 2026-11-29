@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { setMode } from '../lib/backend';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -22,6 +23,7 @@ export default function Login() {
       <TextInput style={s.in} placeholder="Password" secureTextEntry value={password} onChangeText={setPassword} />
       <Pressable style={s.btn} onPress={() => go(false)}><Text style={s.bt}>Sign in</Text></Pressable>
       <Pressable style={[s.btn, s.alt]} onPress={() => go(true)}><Text style={[s.bt, { color: '#146c43' }]}>Create account</Text></Pressable>
+      <Pressable testID="go-offline" style={[s.btn, s.alt]} onPress={() => { void setMode('local'); }}><Text style={[s.bt, { color: '#146c43' }]}>Work offline on this device</Text></Pressable>
       {!!msg && <Text style={s.msg}>{msg}</Text>}
     </View>
   );

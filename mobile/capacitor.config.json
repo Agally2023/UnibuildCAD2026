@@ -1,0 +1,8 @@
+{
+  "appId": "com.unibuild.app",
+  "appName": "Unibuild CAD",
+  "webDir": "../dist",
+  "backgroundColor": "#1f2428",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}
