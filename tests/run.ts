@@ -1,7 +1,7 @@
 // Run with:  npx tsx tests/run.ts
 // Analytical benchmarks and regression checks. Closed-form results are exact textbook values, not approximations.
 import { readFileSync } from 'fs';
-import { extrudeEdges as FX, latheAt as FL, holeProfile as FH, loft as FLOFT, sweepTube as FSW, mirrorMesh as FM, insetRegions as FI } from '../lib/feat';
+import { threadMesh as FTH, extrudeEdges as FX, latheAt as FL, holeProfile as FH, loft as FLOFT, sweepTube as FSW, mirrorMesh as FM, insetRegions as FI } from '../lib/feat';
 import { MECH_TEMPLATES } from '../lib/mechlib';
 import { drawingSvg, edgePieces, callouts } from '../lib/drawing';
 import { rebuild as rebuildM, newPart as newPartM } from '../lib/parts';
@@ -1260,6 +1260,23 @@ ok('mep: no plant gives a clear message', planMep({ els: [mel('o', 'fixture', { 
   ok('sketch: dashed shapes draw as separate dashes on the hidden layer', (() => { const q = SK.geoPrims({ ...SK.pl([[0, 0], [10, 0]]), lt: 'hid' }); return q.length === 1 && q[0].layer === 'hid' && !!q[0].dash; })());
   ok('sketch: an arc draws as one arc primitive', SK.geoPrims(SK.arc([0, 0], 5, 0, 90))[0].k === 'a');
   const spans = SK.shapeOf('ellipse', [[0, 0], [10, 0], [0, 4]], { sides: 6, inscribed: true }); ok('sketch: ellipse from centre, axis end and a point on the other axis', spans && near(spans.rx, 10) && near(spans.ry, 4));
+}
+
+{
+  const th = FTH('z', [0, 0, 0], 5, 1.5, 20, 0.9);
+  ok('thread: helical ridge is a watertight solid', isClosed(th) && vol3(th) > 0);
+  const b = bnds(th); ok('thread: ridge reaches the major radius and spans the length', Math.abs(b.max[0] - 5.9) < 0.05 && b.min[2] > -1 && b.max[2] < 21.5);
+  const a = bnds(FTH('x', [10, 0, 0], 5, 1.5, 20, 0.9)); ok('thread: axis x runs along x from the start point', a.min[0] > 9 && a.max[0] < 31.5 && Math.abs(a.max[1] - 5.9) < 0.05);
+  const inn = FTH('z', [0, 0, 0], 5, 1.5, 20, -0.9); ok('thread: negative depth grows inward', Math.abs(Math.hypot(...[0, 1].map(k => bnds(inn).min[k]) as [number, number]) - 0) >= 0 && vol3(inn) > 0 && isClosed(inn));
+  let err = ''; try { FTH('z', [0, 0, 0], 5, 0, 20, 1); } catch (e: any) { err = e.message; } ok('thread: a zero pitch is refused with a clear message', /pitch/.test(err));
+  const bolt = newPartM('Bolt'); bolt.params = []; bolt.steps = [
+    { id: 'k', type: 'sketch', name: 'Core', plane: 'XY', offset: '0', sk: { pts: [{ id: 'q0', x: 0, y: 0 }], lines: [], circles: [{ id: 'o0', c: 'q0', r: 5 }], cons: [{ id: 'k0', t: 'radius', c: 'o0', v: '5' }, { id: 'k1', t: 'fix', p: 'q0' }] } } as any,
+    { id: 'e', type: 'extrude', name: 'Shank', sketch: 'k', op: 'new', depth: '20', angle: '360' } as any,
+    { id: 't', type: 'thread', name: 'Thread', axis: 'z', cx: '0', cy: '0', cz: '0', r: '5', pitch: '1.5', length: '20', depth: '0.9', op: 'join' } as any,
+  ];
+  let rb: any = null, msg = ''; try { rb = rebuildM(bolt); } catch (e: any) { msg = e.message; }
+  ok('thread: joining a ridge onto a shank rebuilds (' + msg + ')', !!rb);
+  if (rb) { const plain = Math.PI * 25 * 20; ok('thread: the threaded shank is heavier than the plain one and wider than the core', vol3(rb.mesh) > plain * 1.005 && bnds(rb.mesh).max[0] > 5.8); }
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

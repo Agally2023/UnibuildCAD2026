@@ -20,7 +20,7 @@ import { evalParams } from '../../lib/sketch';
 import { buildVehicle } from '../../lib/vmodel';
 import { FINISHES, finishLook, paintFor } from '../../lib/materials';
 import { newVehicleProject, VEHICLE_KINDS } from '../../lib/vproject';
-import { newPart, rebuild, sampleBracket, type FeatureStep, type HoleStep, type LoftStep, type MirrorStep, type Op, type PartDoc, type PatternStep, type SketchStep, type Step, type SweepStep } from '../../lib/parts';
+import { newPart, rebuild, sampleBracket, type FeatureStep, type HoleStep, type LoftStep, type MirrorStep, type Op, type PartDoc, type PatternStep, type SketchStep, type Step, type SweepStep, type ThreadStep } from '../../lib/parts';
 import { featureEdges, toStl } from '../../lib/solid';
 import { wirePath } from '../../lib/wire';
 import WorkspaceBar from '../../components/WorkspaceBar';
@@ -55,7 +55,7 @@ const B = ({ icon, label, go, on, testID, danger, sub, wide, thumb, img }: { ico
   </Pressable>
 );
 
-const ICON: Record<Step['type'], string> = { sketch: '✎ ', extrude: '▮ ', revolve: '◐ ', pattern: '✲ ', hole: '◎ ', loft: '◭ ', sweep: '〰 ', mirror: '⇋ ' };
+const ICON: Record<Step['type'], string> = { sketch: '✎ ', extrude: '▮ ', revolve: '◐ ', pattern: '✲ ', hole: '◎ ', loft: '◭ ', sweep: '〰 ', mirror: '⇋ ', thread: '⌇ ' };
 
 export default function Parts() {
   const { id, tpl, tab: tabQ, ws: wsQ } = useLocalSearchParams<{ id: string; tpl?: string; tab?: string; ws?: string }>();
@@ -324,6 +324,13 @@ export default function Parts() {
           <View style={s.row}><Text style={s.k}>Operation</Text>{(['new', 'join', 'cut'] as Op[]).map(o => <Chip key={o} label={o === 'new' ? 'New body' : o === 'join' ? 'Join' : 'Cut'} on={step.op === o} go={() => setStep(step.id, { op: o })} />)}</View>
         </>
       )}
+      {step?.type === 'thread' && (
+        <>
+          <View style={s.row}><Text style={s.k}>Axis</Text>{(['x', 'y', 'z'] as const).map(a => <Chip key={a} label={a.toUpperCase()} on={step.axis === a} go={() => setStep(step.id, { axis: a })} />)}<Text style={s.k}>Start x</Text><Exp value={step.cx} width={50} onCommit={v => setStep(step.id, { cx: v })} /><Text style={s.k}>y</Text><Exp value={step.cy} width={50} onCommit={v => setStep(step.id, { cy: v })} /><Text style={s.k}>z</Text><Exp value={step.cz} width={50} onCommit={v => setStep(step.id, { cz: v })} /></View>
+          <View style={s.row}><Text style={s.k}>Radius</Text><Exp value={step.r} width={56} onCommit={v => setStep(step.id, { r: v })} /><Text style={s.k}>Pitch</Text><Exp value={step.pitch} width={56} onCommit={v => setStep(step.id, { pitch: v })} /><Text style={s.k}>Length</Text><Exp value={step.length} width={56} onCommit={v => setStep(step.id, { length: v })} /><Text style={s.k}>Depth</Text><Exp value={step.depth} width={56} onCommit={v => setStep(step.id, { depth: v })} /></View>
+          <View style={s.row}><Text style={s.k}>Operation</Text>{(['new', 'join', 'cut'] as Op[]).map(o => <Chip key={o} label={o === 'new' ? 'New body' : o === 'join' ? 'Join (ridge)' : 'Cut (groove)'} on={step.op === o} go={() => setStep(step.id, { op: o })} />)}</View>
+        </>
+      )}
       {step?.type === 'mirror' && (
         <>
           <View style={s.row}><Text style={s.k}>Mirrors</Text>{doc.steps.filter(x => isSolid(x) && x.id !== step.id && x.type !== 'mirror').map(x => <Chip key={x.id} label={x.name} on={step.of === x.id} go={() => setStep(step.id, { of: x.id })} />)}</View>
@@ -428,6 +435,7 @@ export default function Parts() {
     const sks = doc.steps.filter(x => x.type === 'sketch'); if (sks.length < 2) { setMsg('Draw two closed sketches on the same plane (give the second one an offset), then loft.'); return; }
     addStep({ id: uid('f'), type: 'loft', name: 'Loft', sketch: sks[sks.length - 2].id, sketch2: sks[sks.length - 1].id, op: doc.steps.some(isSolid) ? 'join' : 'new' } as LoftStep, 'Loft added. Choose the two sketches it blends between.');
   };
+  const addThread = () => addStep({ id: uid('f'), type: 'thread', name: 'Thread', axis: 'z', cx: '0', cy: '0', cz: '0', r: '5', pitch: '1.5', length: '20', depth: '0.9', op: doc.steps.some(isSolid) ? 'join' : 'new' } as ThreadStep, 'Thread added: a helical ridge about the axis. Set the radius of the surface it starts from, the pitch and the length. Depth above zero grows outward, below zero grows inward; use Cut for a groove or an internal thread.');
   const addSweep = () => addStep({ id: uid('f'), type: 'sweep', name: 'Sweep', path: '0,0,0; 0,0,80; 60,0,80; 60,0,0', dia: '16', bore: '0', bend: '15', op: doc.steps.some(isSolid) ? 'join' : 'new' } as SweepStep, 'Sweep added: a bar or tube along the path, with rounded bends. Edit the path points, diameter and bend radius.');
   const addMirror = () => { const f = featureId(); if (!f) { setMsg('Add a feature first, then mirror it.'); return; } addStep({ id: uid('f'), type: 'mirror', name: 'Mirror', of: f, plane: 'YZ', offset: '0' } as MirrorStep, 'Mirror added. Choose the feature and the plane.'); };
   const doFillet = () => { if (pts.length !== 1) { setMsg('Select one corner point where two lines meet.'); return; } const r = filletCorner(sk!, pts[0].id, parseFloat(opt.fillet)); if (!r) { setMsg('That point is not a corner of exactly two lines, or the radius is too big for the lines.'); return; } edit(() => r); setMsg('Corner rounded.'); };
@@ -486,7 +494,7 @@ export default function Parts() {
           </Grp>
         </>}
         {tab === 'edit' && <>
-          <Grp title="Create"><B testID="add-extrude" icon="▮" label="Extrude" sub="Push a sketch into a solid" go={() => addFeature('extrude')} /><B testID="add-revolve" icon="◐" label="Revolve" sub="Turn a sketch about its axis" go={() => addFeature('revolve')} /><B testID="add-loft" icon="◭" label="Loft" sub="Blend two sketches" go={addLoft} /><B testID="add-sweep" icon="〰" label="Sweep" sub="Bar or tube along a path" go={addSweep} /><B testID="add-mirror" icon="⇋" label="Mirror" sub="Reflect a feature" go={addMirror} /></Grp>
+          <Grp title="Create"><B testID="add-extrude" icon="▮" label="Extrude" sub="Push a sketch into a solid" go={() => addFeature('extrude')} /><B testID="add-revolve" icon="◐" label="Revolve" sub="Turn a sketch about its axis" go={() => addFeature('revolve')} /><B testID="add-loft" icon="◭" label="Loft" sub="Blend two sketches" go={addLoft} /><B testID="add-sweep" icon="〰" label="Sweep" sub="Bar or tube along a path" go={addSweep} /><B testID="add-thread" icon="⌇" label="Thread" sub="Helical ridge or groove" go={addThread} /><B testID="add-mirror" icon="⇋" label="Mirror" sub="Reflect a feature" go={addMirror} /></Grp>
           <Grp title="Hole wizard"><B testID="add-hole" icon="○" label="Simple hole" sub="Drill at circle centres" go={() => addHole('simple')} /><B testID="add-cbore" icon="◎" label="Counterbore" sub="Socket-head seat" go={() => addHole('cbore')} /><B testID="add-csink" icon="◉" label="Countersink" sub="Flat-head seat" go={() => addHole('csink')} /></Grp>
           <Grp title="Pattern"><B testID="add-linear" icon="⋮⋮" label="Linear" sub="Copies along a line" go={() => addPattern('linear')} /><B testID="add-circular" icon="✲" label="Circular" sub="Copies around an axis" go={() => addPattern('circular')} /></Grp>
           {step && (step.type === 'extrude' || step.type === 'revolve' || step.type === 'loft' || step.type === 'sweep') && <Grp title={`Operation: ${step.name}`}>{(['new', 'join', 'cut'] as Op[]).map(o => <B key={o} testID={`op-${o}`} icon={o === 'new' ? '＋' : o === 'join' ? '∪' : '−'} label={o === 'new' ? 'New body' : o === 'join' ? 'Join' : 'Cut'} on={step.op === o} go={() => setStep(step.id, { op: o })} />)}</Grp>}

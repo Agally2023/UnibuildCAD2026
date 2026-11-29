@@ -3,7 +3,7 @@
 // so it opens in the timeline and can be edited like a part you drew yourself. Lengths in millimetres, Z up.
 import { calc } from './sketch';
 import { FINISHES } from './materials';
-import { newPart, type FeatureStep, type HoleStep, type LoftStep, type MirrorStep, type PartDoc, type PatternStep, type SketchStep, type Step, type SweepStep } from './parts';
+import { newPart, type FeatureStep, type HoleStep, type LoftStep, type MirrorStep, type PartDoc, type PatternStep, type SketchStep, type Step, type SweepStep, type ThreadStep } from './parts';
 import { circles, ext, params, poly, rev, ring, type Template } from './partlib';
 import type { Plane } from './solid';
 import type { Sketch } from './sketch';
@@ -215,6 +215,15 @@ export function slotRail(): PartDoc {
 // ---------- turned parts and discs ----------
 const rv = (id: string, sketch: string): FeatureStep => ({ id, type: 'revolve', name: 'Revolve', sketch, op: 'new', depth: '0', angle: '360' });
 
+// M10 x 1.5 countersunk screw: revolved core and 90 degree head, with a real helical thread joined on the shank.
+export function countersunkScrew(): PartDoc {
+  const v = { pitch: 1.5 };
+  return mk('Countersunk screw M10', v, 'steel', k => [
+    k.half('s1', 'Half section', [[0, 0], [3.6, 0], [4.08, 0.5], [4.08, 25], [5, 25], [10, 30], [0, 30]]), rv('f1', 's1'),
+    { id: 'f2', type: 'thread', name: 'M10 thread', axis: 'z', cx: '0', cy: '0', cz: '1', r: '4.08', pitch: 'pitch', length: '22.5', depth: '0.92', op: 'join' } as ThreadStep,
+  ]);
+}
+
 export function flangedShaft(): PartDoc {
   const v = { hd: 6 };
   return mk('Flanged stepped shaft', v, 'steel', k => [
@@ -343,6 +352,7 @@ export const MECH_TEMPLATES: Template[] = [
   T('m-rail', 'T-slot guide rail', B, 'Extruded T-slot section with chamfered ends', slotRail),
   T('m-stepped-hole', 'Stepped hole block', B, 'Rounded block, counterbore and a side window', steppedHoleBlock),
   T('m-tray', 'L-shaped tray', B, 'Shelled L profile, 3 mm walls', lTray),
+  T('m-screw', 'Countersunk screw M10, threaded', C, 'Revolved core and head with a real helical thread', countersunkScrew),
   T('m-flanged-shaft', 'Flanged stepped shaft', C, 'Four diameters, keyway and flange holes', flangedShaft),
   T('m-cup', 'Stepped cup with flange', C, 'Revolved funnel cup, six flange holes, in brass', steppedCup),
   T('m-tier-disc', 'Three-tier disc', C, 'Stepped disc with two circles of holes', tierDisc),
