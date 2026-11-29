@@ -6,6 +6,8 @@ name: Release setups
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['desktop/**', 'mobile/**', 'android-res/**', '.github/workflows/release.yml']   # changes to the setups rebuild them, published as 'latest-build'
   workflow_dispatch:
     inputs:
       tag: { description: 'Release tag to publish to', default: 'latest-build', required: true }
@@ -13,7 +15,7 @@ permissions:
   contents: write
 concurrency: { group: release, cancel-in-progress: false }
 env:
-  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  TAG: ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || 'latest-build' }}
 jobs:
   web:
     runs-on: ubuntu-latest
