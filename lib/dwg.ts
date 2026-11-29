@@ -300,7 +300,7 @@ function drawFrame(out: Prim[], page: [number, number], dd: DrawingDoc, sh: Shee
     poly(out, [[bx + x * k, by + y * k], [bx + (x + w) * k, by + y * k], [bx + (x + w) * k, by + (y + h) * k], [bx + x * k, by + (y + h) * k]], L, 0.35, true);
     text(out, [bx + (x + 1.2) * k, by + (y + 3.2) * k], label, 2 * k, L, 'start'); text(out, [bx + (x + 1.8) * k, by + (y + h - 2.6) * k], val, Math.min(size, ((w - 3) * 1.55) / Math.max(4, val.length)) * k, L, 'start', 0, true);
   };
-  const wt = P.weight === '' || P.weight === 'auto' ? `${num(ctx.mass)} kg` : P.weight;
+  const wt = P.weight === '' || P.weight === 'auto' ? (ctx.mass > 0 && ctx.mass < 1 ? `${Math.round(ctx.mass * 10000) / 10} g` : `${num(ctx.mass)} kg`) : P.weight;
   cell(0, 0, 110, 26, 'TITLE', (P.title || ctx.doc.name).toUpperCase(), 6); cell(110, 0, 70, 13, 'COMPANY', P.company);
   cell(110, 13, 45, 13, 'DRAWING NO.', P.drawingNo || P.partNo); cell(155, 13, 25, 13, 'REV', P.revision);
   cell(0, 26, 45, 13, 'MATERIAL', ctx.material); cell(45, 26, 45, 13, 'FINISH', P.finish); cell(90, 26, 30, 13, 'MASS', wt); cell(120, 26, 30, 13, 'SCALE', scaleText(scale));

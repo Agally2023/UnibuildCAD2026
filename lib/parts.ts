@@ -1,7 +1,7 @@
 // A part is a timeline of steps (sketches and solid features) driven by named parameters.
 // Rebuilding replays the timeline from the top: parameters are evaluated, each sketch is solved, each feature adds to or cuts the body.
 import { calc, evalParams, profiles, solveSketch, type Sketch, type SolveInfo } from './sketch';
-import { extrudeEdges, holeProfile, insetRegions, latheAt, loft, mirrorMesh, sweepTube, type HoleKind } from './feat';
+import { extrudeEdges, holeProfile, insetRegions, latheAt, loft, mirrorMesh, sweepTube, threadMesh, type HoleKind } from './feat';
 import { boolean, bounds, centroid, concat, extrude, revolve, rotateMesh, surfaceArea, translateMesh, volume, type Mesh, type Plane } from './solid';
 
 export type Op = 'new' | 'join' | 'cut';
@@ -19,7 +19,10 @@ export type LoftStep = { id: string; type: 'loft'; name: string; sketch: string;
 export type SweepStep = { id: string; type: 'sweep'; name: string; path: string; dia: string; bore: string; bend: string; op: Op; off?: boolean };
 // Mirror: repeats an earlier feature reflected in a plane.
 export type MirrorStep = { id: string; type: 'mirror'; name: string; of: string; plane: Plane; offset: string; off?: boolean };
-export type Step = SketchStep | FeatureStep | PatternStep | HoleStep | LoftStep | SweepStep | MirrorStep;
+// Helical thread about a world axis: a ridge (op add) or groove (op cut) that follows the pitch along the length.
+// Depth is how far it reaches from radius r: positive outward, negative inward.
+export type ThreadStep = { id: string; type: 'thread'; name: string; axis: 'x' | 'y' | 'z'; cx: string; cy: string; cz: string; r: string; pitch: string; length: string; depth: string; op: Op; off?: boolean };
+export type Step = SketchStep | FeatureStep | PatternStep | HoleStep | LoftStep | SweepStep | MirrorStep | ThreadStep;
 export type PartDoc = { v: 1; name: string; kind?: 'vehicle'; vspec?: VSpec; params: { name: string; expr: string }[]; steps: Step[]; upTo?: number; density: number; finish?: string; drawing?: import('./dwgTypes').DrawingDoc; asm?: import('./assembly').Asm };   // density kg/m³
 
 import type { VSpec } from './vmodel';
@@ -84,6 +87,11 @@ export function rebuild(doc: PartDoc): Rebuilt {
       if (st.type === 'mirror') {
         const tool = tools[st.of]; if (!tool) throw new Error('The feature to mirror is missing, switched off or comes later');
         const m = mirrorMesh(tool.m, st.plane, calc(st.offset || '0', values)); tools[st.id] = { m, op: tool.op }; apply(m, tool.op);
+        remember(mkey, { bodies: [...bodies], tools: { ...tools } }); continue;
+      }
+      if (st.type === 'thread') {
+        const m = threadMesh(st.axis, [calc(st.cx || '0', values), calc(st.cy || '0', values), calc(st.cz || '0', values)], calc(st.r, values), calc(st.pitch, values), calc(st.length, values), calc(st.depth, values));
+        tools[st.id] = { m, op: st.op }; apply(m, st.op);
         remember(mkey, { bodies: [...bodies], tools: { ...tools } }); continue;
       }
       if (st.type === 'sweep') {

@@ -161,3 +161,24 @@ export function mirrorMesh(m: Mesh, plane: Plane, offset: number): Mesh {
   return { v, f };
 }
 void BASIS;
+
+// ---------- thread ----------
+/** A helical ridge about an axis, as a closed solid. `r` is the radius of the surface the thread starts from; `depth` is how far it
+ *  reaches from there (positive outward, negative inward). It overlaps the surface a little so it fuses cleanly when added, and
+ *  cuts a clean groove when subtracted. Axis z runs along the thread; x and y are the same shape turned to that axis. */
+export function threadMesh(axis: 'x' | 'y' | 'z', c: V3, r: number, pitch: number, length: number, depth: number, seg = 36): Mesh {
+  if (!(r > 0) || !(pitch > 0) || !(length > 0) || !depth) throw new Error('Thread needs a radius, pitch, length and depth above zero');
+  const sg = Math.sign(depth), h = Math.abs(depth), lap = Math.min(h * 0.4, pitch * 0.3);
+  if (r - (sg < 0 ? h : 0) <= 1e-6) throw new Error('A thread cannot reach past the axis. Use a smaller depth');
+  const ra = r - sg * lap, rb = r + depth, root = pitch * 0.82, tip = pitch * 0.14;
+  const prof: [number, number][] = [[ra, -root / 2], [rb, -tip / 2], [rb, tip / 2], [ra, root / 2]];   // (radius, offset along the axis)
+  const turns = Math.max(0.25, (length - root) / pitch), n = Math.max(6, Math.ceil(turns * seg)), v: number[] = [], f: number[] = [];
+  const map = (u: number, w: number, z: number): V3 => (axis === 'z' ? [c[0] + u, c[1] + w, c[2] + z] : axis === 'x' ? [c[0] + z, c[1] + u, c[2] + w] : [c[0] + w, c[1] + z, c[2] + u]);
+  for (let i = 0; i <= n; i++) {
+    const th = (i / n) * turns * Math.PI * 2, z0 = root / 2 + (i / n) * turns * pitch;
+    for (const [rad, dz] of prof) v.push(...map(rad * Math.cos(th), rad * Math.sin(th), z0 + dz));
+  }
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + (k + 1) % 4, a2 = a + 4, b2 = b + 4; f.push(a, b, b2, a, b2, a2); }
+  f.push(0, 2, 1, 0, 3, 2); const e = n * 4; f.push(e, e + 1, e + 2, e, e + 2, e + 3);
+  return outward({ v, f });
+}
