@@ -536,7 +536,6 @@ export default function Parts() {
           <Grp title="Display"><B icon="◩" label={wire ? 'Solid view' : 'Wire view'} on={wire} go={() => setWire(w => !w)} /></Grp>
         </>}
         {tab === 'mods' && <>
-          <Grp title="Workspaces"><B testID="ws-civil-m" icon="▦" label="Construction & Civil" sub="Plans, 3D, analysis" wide go={() => router.replace('/projects' as any)} /><B testID="ws-mech-m" icon="⚙" label="Mechanical" on={ws === 'mech'} go={() => { setWs('mech'); setTab('tpl'); }} /><B testID="ws-auto-m" icon="🚗" label="Automotive" sub="Vehicles and brands" on={ws === 'auto'} go={() => { setWs('auto'); setTab('tpl'); }} /></Grp>
           <Grp title="Help"><B icon="📖" label="Manual" go={() => router.push('/manual' as any)} /><B icon="⬡" label="Launcher" go={() => router.replace('/launcher' as any)} /></Grp>
         </>}
       </ScrollView>

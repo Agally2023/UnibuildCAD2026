@@ -14,3 +14,7 @@ export const loadRecents = async (): Promise<Recents> => { try { return JSON.par
 const saveRecents = (r: Recents) => { AsyncStorage.setItem(RKEY, JSON.stringify(r)).catch(() => {}); };
 export const touchRecent = async (id: string) => { const r = await loadRecents(); r[id] = { ...r[id], t: Date.now() }; saveRecents(r); };
 export const togglePin = async (id: string): Promise<Recents> => { const r = await loadRecents(); r[id] = { t: r[id]?.t ?? 0, pin: !r[id]?.pin }; saveRecents(r); return r; };
+
+// the last project opened in each workspace, so "Open" on the Start screen returns to the right kind of project
+export const rememberFor = (ws: string, id: string) => { AsyncStorage.setItem(`unibuild.last.${ws}`, id).catch(() => {}); };
+export const lastFor = async (ws: string): Promise<string | null> => { try { return await AsyncStorage.getItem(`unibuild.last.${ws}`); } catch { return null; } };
