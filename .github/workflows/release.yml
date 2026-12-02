@@ -1,6 +1,6 @@
 # Builds the two setups and attaches them to a GitHub Release:
-#   Unibuild-CAD-Setup.exe   Windows installer (works offline)
-#   Unibuild-CAD.apk         Android app (works offline)
+#   Unibuild-CAD-Windows.zip   the Windows installer, zipped (works offline)
+#   Unibuild-CAD-Android.zip   the Android app, zipped (works offline)
 # Runs when a tag such as v0.2.0 is pushed, or from Actions > Release setups > Run workflow.
 name: Release setups
 on:
@@ -95,5 +95,9 @@ jobs:
       - name: Publish
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}', GH_REPO: '${{ github.repository }}' }
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Unibuild CAD $TAG" --notes "Windows setup (Unibuild-CAD-Setup.exe) and Android app (Unibuild-CAD.apk). Both work offline. Enter your product key, or use the 30-day trial."
-          gh release upload "$TAG" out/windows/Unibuild-CAD-Setup.exe out/android/Unibuild-CAD.apk --clobber
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Unibuild CAD $TAG" --notes "Unibuild-CAD-Windows.zip (unzip, then run Unibuild-CAD-Setup.exe) and Unibuild-CAD-Android.zip (unzip, then open Unibuild-CAD.apk). Both work offline. Enter your product key, or use the 30-day trial."
+          # the downloads are zipped, so browsers, phones and mail filters do not block a bare .exe or .apk
+          (cd out/windows && zip -q ../../Unibuild-CAD-Windows.zip Unibuild-CAD-Setup.exe)
+          (cd out/android && zip -q ../../Unibuild-CAD-Android.zip Unibuild-CAD.apk)
+          for old in Unibuild-CAD-Setup.exe Unibuild-CAD.apk; do gh release delete-asset "$TAG" "$old" --yes 2>/dev/null || true; done
+          gh release upload "$TAG" Unibuild-CAD-Windows.zip Unibuild-CAD-Android.zip --clobber
