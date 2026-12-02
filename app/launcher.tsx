@@ -197,8 +197,8 @@ export default function Start() {
               <Text style={s.cs}>Get the Windows setup or the Android app. Both work with no internet. Use your product key, or the 30-day trial.</Text>
               <View style={s.row}>
                 {inst && <Pressable onPress={() => { void install(); }}><Text style={s.lnk}>Install from this browser</Text></Pressable>}
-                <Pressable onPress={() => { void Linking.openURL(`${REL}/Unibuild-CAD-Setup.exe`); }}><Text style={s.lnk}>Windows setup (.exe)</Text></Pressable>
-                <Pressable onPress={() => { void Linking.openURL(`${REL}/Unibuild-CAD.apk`); }}><Text style={s.lnk}>Android app (.apk)</Text></Pressable>
+                <Pressable onPress={() => { void Linking.openURL(`${REL}/Unibuild-CAD-Windows.zip`); }}><Text style={s.lnk}>Windows setup (zip)</Text></Pressable>
+                <Pressable onPress={() => { void Linking.openURL(`${REL}/Unibuild-CAD-Android.zip`); }}><Text style={s.lnk}>Android app (zip)</Text></Pressable>
               </View>
             </View>}
             {list.length > 4 && <Pressable onPress={() => setTab('recent')}><Text style={{ color: C.blue }}>See all {list.length} projects ›</Text></Pressable>}
