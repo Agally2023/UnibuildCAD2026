@@ -5,15 +5,19 @@ import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { useRouter } from 'expo-router';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { supabase } from '../lib/supabase';
+import { BUILDINGS, type Building } from '../lib/buildings';
+import { STYLED } from '../lib/styles';
+import { loadBuilding } from '../lib/loadbuilding';
 import { backend } from '../lib/backend';
 import { status, type Status } from '../lib/licence';
 import { canInstall, install, isInstalled, onInstallChange } from '../lib/pwa';
 import { lastFor, loadRecents, rememberFor, rememberProject, session, togglePin, type Recents } from '../lib/session';
 import { C } from '../lib/theme';
+import { applyUpdate, checkForUpdate, isShell, online, RELEASES, thisBuild, type Check } from '../lib/update';
 
 const REL = 'https://github.com/Agally2023/UnibuildCAD2026/releases/latest/download';
 type Proj = { id: string; name: string; created_at: string };
-type Tab = 'create' | 'recent' | 'learn' | 'new';
+type Tab = 'create' | 'templates' | 'recent' | 'learn' | 'new' | 'update';
 type Ws = { id: string; title: string; sub: string; tone: string; open: (id: string) => string; name: string; icon: 'gear' | 'building' | 'car' };
 const WS: Ws[] = [
   { id: 'mech', title: 'Mechanical', sub: 'Parts, assemblies, 2D drawings with dimensions, threads and screws', tone: '#ffb02e', name: 'Mechanical project', open: id => `/parts/${id}?tab=mech`, icon: 'gear' },
@@ -33,6 +37,23 @@ const TIPS = [
   ['Keys', '1, 2 and 3 on the Create view open Mechanical, Construction and Automotive.'],
 ];
 const ago = (t: number) => { if (!t) return 'Not opened yet'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+
+const ALL_TEMPLATES: Building[] = [...BUILDINGS, ...STYLED];
+const isHouse = (b: Building) => b.group === 'Houses' || /^House/.test(b.label);
+const tname = (b: Building) => b.label.replace(/^[A-Za-z]+ · /, '');
+// a small plan of the ground floor: walls, with the roof outline dashed
+function Thumb({ b, w = 190, h = 96 }: { b: Building; w?: number; h?: number }) {
+  const g0 = b.els.filter(e => e.s === 0), ws = g0.filter(e => e.type === 'wall' && e.g.start), pts = ws.flatMap(e => [e.g.start, e.g.end]) as [number, number][];
+  if (!pts.length) return <View style={{ width: w, height: h }} />;
+  const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1])), pad = 4;
+  const k = Math.min((w - 2 * pad) / Math.max(x1 - x0, 1), (h - 2 * pad) / Math.max(y1 - y0, 1)), ox = (w - (x1 - x0) * k) / 2, oy = (h - (y1 - y0) * k) / 2;
+  const X = (x: number) => ox + (x - x0) * k, Y = (y: number) => h - (oy + (y - y0) * k);
+  const roofs = g0.filter(e => e.type === 'roof' && e.g.rect);
+  return <Svg width={w} height={h}>
+    {roofs.map((e, i) => <Rect key={i} x={X(e.g.rect[0])} y={Y(e.g.rect[3])} width={(e.g.rect[2] - e.g.rect[0]) * k} height={(e.g.rect[3] - e.g.rect[1]) * k} stroke="#ffb02e" strokeWidth={1} strokeDasharray="3 3" fill="none" />)}
+    {ws.map((e, i) => <Path key={i} d={`M${X(e.g.start[0])} ${Y(e.g.start[1])}L${X(e.g.end[0])} ${Y(e.g.end[1])}`} stroke="#2f8cff" strokeWidth={Math.max(1, (e.g.thickness ?? 0.2) * k * 0.9)} />)}
+  </Svg>;
+}
 
 function Ico({ k, c, size = 44 }: { k: Ws['icon']; c: string; size?: number }) {
   const p = { stroke: c, strokeWidth: 2.2, fill: 'none', strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
@@ -74,6 +95,31 @@ export default function Start() {
     } finally { setBusy(false); }
   }, [busy, projects, go, load]);
 
+  const [net, setNet] = useState(online()), [chk, setChk] = useState<Check | null>(null), [checking, setChecking] = useState(false), [checkedAt, setCheckedAt] = useState('');
+  const doCheck = useCallback(async () => { setChecking(true); const r = await checkForUpdate(); setChk(r); setCheckedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })); setChecking(false); }, []);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const on = () => { setNet(true); }, off = () => { setNet(false); setChk({ state: 'offline' }); };
+    window.addEventListener('online', on); window.addEventListener('offline', off); return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
+  useEffect(() => { if (tab === 'update') void doCheck(); }, [tab, net, doCheck]);
+  const [tf, setTf] = useState('Houses');
+  const useTemplate = useCallback(async (b: Building) => {
+    if (busy) return; setBusy(true); setErr('');
+    try {
+      const made = await supabase.from('projects').insert({ name: tname(b) }).select('id').single();
+      if (made.error || !made.data) { setErr(made.error?.message ?? 'Could not create the project'); return; }
+      const id = made.data.id as string;
+      const st = await supabase.from('stories').insert({ project_id: id, name: 'Ground floor', elevation_m: 0, height_m: 3.6 }).select('id,name,elevation_m,height_m,sort_order').single();
+      const lib = await supabase.from('library_items').select('id,category,name,specs,unit_cost');
+      if (st.error || !st.data) { setErr(st.error?.message ?? 'Could not add the storey'); return; }
+      await loadBuilding(b, id, [st.data as any], [], (lib.data ?? []) as any);
+      go(`/project/${id}`, id, 'build');
+    } catch (e: any) { setErr(e?.message ?? 'Could not add the template'); } finally { setBusy(false); }
+  }, [busy, go]);
+  const tgroups = useMemo(() => ['Houses', ...Array.from(new Set(ALL_TEMPLATES.map(b => (isHouse(b) ? 'Houses' : b.group)))).filter(g => g !== 'Houses'), 'All'], []);
+  const tlist = useMemo(() => ALL_TEMPLATES.filter(b => tf === 'All' || (tf === 'Houses' ? isHouse(b) : !isHouse(b) && b.group === tf)), [tf]);
+
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const k = (e: KeyboardEvent) => { if ((e.target as HTMLElement)?.tagName === 'INPUT' || tab !== 'create') return; const i = ['1', '2', '3'].indexOf(e.key); if (i >= 0) void start(WS[i], false); };
@@ -97,7 +143,14 @@ export default function Start() {
     </Pressable>;
   };
 
-  const rail: [Tab, string][] = [['create', 'Create'], ['recent', 'Recent'], ['learn', 'Learn'], ['new', "What's new"]];
+  const TCard = ({ b }: { b: Building }) => {
+    const [h, setH] = useState(false);
+    return <Pressable testID={`tpl-${b.key}`} onPress={() => { void useTemplate(b); }} onHoverIn={() => setH(true)} onHoverOut={() => setH(false)} style={[s.rcard, { width: 230 }, h && { borderColor: C.blue, backgroundColor: '#2f373e' }]}>
+      <View style={[s.thumb, { height: 104 }]}><Thumb b={b} w={214} h={100} /></View>
+      <View style={{ paddingTop: 8 }}><Text style={s.rname} numberOfLines={1}>{tname(b)}</Text><Text style={s.rsub} numberOfLines={2}>{b.blurb}</Text><Text style={{ color: C.blue, fontWeight: '700', fontSize: 13, marginTop: 6 }}>{busy ? 'Working…' : 'Use template  ›'}</Text></View>
+    </Pressable>;
+  };
+  const rail: [Tab, string][] = [['create', 'Create'], ['templates', 'Templates'], ['recent', 'Recent'], ['learn', 'Learn'], ['new', "What's new"], ['update', 'Update']];
   return (
     <View style={s.root}>
       <View style={s.top}>
@@ -134,6 +187,8 @@ export default function Start() {
                 <View style={s.crow}><Text style={[s.cgo, { color: w.tone }]}>Open  ›</Text><Pressable testID={`new-${w.id}`} onPress={() => { void start(w, true); }}><Text style={s.cnew}>＋ New project</Text></Pressable>{wide && <Text style={s.key}>{i + 1}</Text>}</View>
               </Hover>)}
             </View>
+            <View style={s.crow}><Text style={s.h2}>House templates</Text><Pressable onPress={() => setTab('templates')}><Text style={{ color: C.blue }}>All templates ›</Text></Pressable></View>
+            <View style={s.grid}>{ALL_TEMPLATES.filter(isHouse).slice(0, 4).map(b => <TCard key={b.key} b={b} />)}</View>
             <Text style={s.h2}>Recent projects</Text>
             {list.length === 0 ? <Text style={s.lead}>Nothing here yet. Your projects appear here as you make them.</Text> : <View style={s.grid}>{list.slice(0, 4).map(p => <Card key={p.id} p={p} />)}</View>}
             {Platform.OS === 'web' && !isInstalled() && <View testID="get-apps" style={s.note}>
@@ -146,6 +201,13 @@ export default function Start() {
               </View>
             </View>}
             {list.length > 4 && <Pressable onPress={() => setTab('recent')}><Text style={{ color: C.blue }}>See all {list.length} projects ›</Text></Pressable>}
+          </>}
+
+          {tab === 'templates' && <>
+            <Text style={s.h1}>Templates</Text>
+            <Text style={s.lead}>Ready-made houses and buildings, furnished and roofed. Pick one to start a project with it.</Text>
+            <View style={s.tool}>{tgroups.map(g => <Pressable key={g} testID={`tf-${g}`} onPress={() => setTf(g)} style={[s.tb, tf === g && { backgroundColor: C.blue, borderColor: C.blue }]}><Text style={[s.tbT, tf === g && { color: '#fff', fontWeight: '700' }]}>{g}</Text></Pressable>)}</View>
+            <View style={s.grid}>{tlist.map(b => <TCard key={b.key} b={b} />)}</View>
           </>}
 
           {tab === 'recent' && <>
@@ -162,6 +224,28 @@ export default function Start() {
             <Text style={s.h1}>Learn</Text>
             <View style={s.cards}>{TIPS.map(([t, d]) => <View key={t} style={s.note}><Text style={s.ct}>{t}</Text><Text style={s.cs}>{d}</Text></View>)}</View>
             <Pressable testID="learn-manual" onPress={() => router.push('/manual' as any)} style={s.btn}><Text style={s.bt}>Open the manual and guides</Text></Pressable>
+          </>}
+
+          {tab === 'update' && <>
+            <Text style={s.h1}>Update</Text>
+            <View style={[s.note, { flexBasis: 'auto', flexGrow: 0 }]}>
+              <Text style={s.ct}>Connection</Text>
+              <Text testID="update-net" style={[s.cs, { color: net ? C.green : C.amber }]}>{net ? '● Online (Wi-Fi or mobile data). Updates can be checked.' : '● Offline. Everything still works; updates wait until you are online.'}</Text>
+            </View>
+            <View style={[s.note, { flexBasis: 'auto', flexGrow: 0 }]}>
+              <Text style={s.ct}>Unibuild CAD</Text>
+              <Text style={s.cs}>Version {require('../package.json').version}{thisBuild() ? ` · build ${thisBuild()}` : ' · development build'}</Text>
+              <Text testID="update-status" style={[s.cs, { color: chk?.state === 'available' ? C.amber : chk?.state === 'current' ? C.green : C.dim }]}>
+                {checking ? 'Checking…' : !chk ? '' : chk.state === 'available' ? 'A new version is ready.' : chk.state === 'current' ? `You have the latest version${checkedAt ? ` (checked ${checkedAt})` : ''}.` : chk.state === 'offline' ? 'Connect to Wi-Fi or mobile data to check for updates.' : chk.state === 'dev' ? 'Update checks work in the installed app.' : 'Could not reach the update server. Try again.'}
+              </Text>
+              <View style={s.row}>
+                <Pressable testID="update-check" onPress={() => { void doCheck(); }} style={[s.btn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line }]}><Text style={s.bt}>Check for updates</Text></Pressable>
+                {chk?.state === 'available' && (isShell()
+                  ? <Pressable testID="update-download" onPress={() => { void Linking.openURL(RELEASES); }} style={s.btn}><Text style={s.bt}>Download the new setup</Text></Pressable>
+                  : <Pressable testID="update-now" onPress={() => { void applyUpdate(); }} style={s.btn}><Text style={s.bt}>Update now</Text></Pressable>)}
+              </View>
+              <Text style={s.cs}>Your projects stay on this device. Updating does not remove them.</Text>
+            </View>
           </>}
 
           {tab === 'new' && <>

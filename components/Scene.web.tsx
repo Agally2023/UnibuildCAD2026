@@ -12,7 +12,7 @@ export default function Scene({ stories, lib, center, extent, quat, zoom }: P) {
   const top = stories.reduce((m, s) => Math.max(m, s.elevation + s.height), 3.6);
   const reach = Math.max(extent, top) * 1.3 + 4;
   return (
-    <Canvas shadows camera={{ position: [0, 0, reach], fov: 50, near: 0.1, far: reach * 6 }}>
+    <Canvas shadows frameloop="demand" dpr={[1, 1.5]} camera={{ position: [0, 0, reach], fov: 50, near: 0.1, far: reach * 6 }}>
       <Studio />
       <ambientLight intensity={0.12} />
       <directionalLight position={[reach * 0.5, reach * 1.2, reach * 0.8]} intensity={1.5} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0006} shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach} shadow-camera-near={0.5} shadow-camera-far={reach * 4} />

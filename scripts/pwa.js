@@ -17,6 +17,8 @@ const files = []; (function walk(d) { for (const f of fs.readdirSync(d)) { const
 const list = files.filter(f => f !== 'sw.js');
 const h = crypto.createHash('sha1'); for (const f of list) { h.update(f); h.update(fs.readFileSync(path.join(dist, f))); }
 const version = h.digest('hex').slice(0, 10);
+fs.writeFileSync(path.join(dist, 'version.json'), JSON.stringify({ build: version, built: new Date().toISOString() }));
+html = fs.readFileSync(idx, 'utf8').replace('</head>', `<meta name="unibuild-build" content="${version}"></head>`); fs.writeFileSync(idx, html);
 fs.writeFileSync(path.join(dist, 'sw.js'), `// Unibuild offline worker. Build ${version}.
 const CACHE = 'unibuild-${version}', FILES = ${JSON.stringify(list)};
 const root = new URL('./', self.location.href);

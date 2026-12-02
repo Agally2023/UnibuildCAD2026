@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Path, Shape } from 'three';
-import { isPitched, roofFaces, roofThickness } from '../lib/roof';
+import { gableInfill, isPitched, roofFaces, roofThickness } from '../lib/roof';
 import { beamSec, stairSteps, wallT } from '../lib/model';
 import { lookFor } from '../lib/materials';
 import Tree from './Tree';
@@ -24,13 +24,22 @@ export default function Model({ els, lib, storeyH, center, real = true }: { els:
   const L = (type: string, g: any) => lookFor(type, g, real);
   const items = useMemo(() => {
     const walls = els.filter(e => e.type === 'wall'), wallById = Object.fromEntries(walls.map(x => [x.id, x]));
+    const opens = new Map<string, { type: string; g: any }[]>(); for (const o of els) if ((o.type === 'door' || o.type === 'window') && wallById[o.geometry.wall_id]) opens.set(o.geometry.wall_id, [...(opens.get(o.geometry.wall_id) ?? []), { type: o.type, g: o.geometry }]);
     const seg = (a: Pt, b: Pt) => ({ len: Math.hypot(b[0] - a[0], b[1] - a[1]), ang: -Math.atan2(b[1] - a[1], b[0] - a[0]) });
     const out: JSX.Element[] = [];
     for (const e of els) {
       const g = e.geometry, spec = lib[e.library_item_id ?? '']?.specs ?? {};
       if (e.type === 'wall') {
-        const { len, ang } = seg(g.start, g.end);
-        out.push(<mesh castShadow receiveShadow key={e.id} position={[(g.start[0] + g.end[0]) / 2, g.height / 2, (g.start[1] + g.end[1]) / 2]} rotation={[0, ang, 0]}><boxGeometry args={[len, g.height, wallT(g)]} /><RealMat {...L('wall', g)} /></mesh>);
+        const { len, ang } = seg(g.start, g.end), t = wallT(g), H = g.height, mid: [number, number, number] = [(g.start[0] + g.end[0]) / 2, 0, (g.start[1] + g.end[1]) / 2];
+        const holes = (opens.get(e.id) ?? []).map(o => { const w = Math.min(o.g.width_m, len), c = Math.min(Math.max(o.g.offset_m, w / 2), len - w / 2), sill = Math.max(0, o.g.sill ?? (o.type === 'door' ? 0 : 0.9)), top = Math.min(H, sill + (o.g.h ?? (o.type === 'door' ? 2.1 : 1.2))); return { a: c - w / 2, b: c + w / 2, sill, top }; }).sort((p, q) => p.a - q.a);
+        if (!holes.length) out.push(<mesh castShadow receiveShadow key={e.id} position={[mid[0], H / 2, mid[2]]} rotation={[0, ang, 0]}><boxGeometry args={[len, H, t]} /><RealMat {...L('wall', g)} /></mesh>);
+        else {
+          // the wall is built round its openings: solid between them, a sill piece under and a head piece over each one
+          const pieces: { x0: number; x1: number; z0: number; z1: number }[] = []; let at = 0;
+          for (const h of holes) { if (h.a > at + 1e-3) pieces.push({ x0: at, x1: h.a, z0: 0, z1: H }); if (h.sill > 1e-3) pieces.push({ x0: h.a, x1: h.b, z0: 0, z1: h.sill }); if (H - h.top > 1e-3) pieces.push({ x0: h.a, x1: h.b, z0: h.top, z1: H }); at = Math.max(at, h.b); }
+          if (len - at > 1e-3) pieces.push({ x0: at, x1: len, z0: 0, z1: H });
+          out.push(<group key={e.id} position={mid} rotation={[0, ang, 0]}>{pieces.map((q, i) => <mesh castShadow receiveShadow key={i} position={[(q.x0 + q.x1) / 2 - len / 2, (q.z0 + q.z1) / 2, 0]}><boxGeometry args={[q.x1 - q.x0, q.z1 - q.z0, t]} /><RealMat {...L('wall', g)} /></mesh>)}</group>);
+        }
       } else if (e.type === 'column') {
         const b = (spec.b_mm ?? g.b * 1000) / 1000, h = (spec.h_mm ?? g.h * 1000) / 1000;
         out.push(<mesh castShadow receiveShadow key={e.id} position={[g.at[0], g.height / 2, g.at[1]]}><boxGeometry args={[b, g.height, h]} /><RealMat {...L('column', g)} /></mesh>);
@@ -43,9 +52,16 @@ export default function Model({ els, lib, storeyH, center, real = true }: { els:
         out.push(<mesh castShadow receiveShadow key={e.id} position={[(g.start[0] + g.end[0]) / 2, c, (g.start[1] + g.end[1]) / 2]} rotation={[0, ang, 0]}><boxGeometry args={[len, h, w]} /><RealMat {...(real ? L(e.type, g) : { kind: 'paint' as const, color: isD ? '#0c9a87' : '#0b6b8a', opacity: 1 })} /></mesh>);
       } else if (e.type === 'door' || e.type === 'window') {
         const wl = wallById[g.wall_id]; if (!wl) continue;
-        const [a, b] = [wl.geometry.start as Pt, wl.geometry.end as Pt], { len, ang } = seg(a, b);
-        const ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len, oh = g.h ?? (e.type === 'door' ? 2.1 : 1.2), sill = g.sill ?? (e.type === 'door' ? 0 : 0.9);
-        out.push(<mesh castShadow receiveShadow key={e.id} position={[a[0] + ux * g.offset_m, sill + oh / 2, a[1] + uz * g.offset_m]} rotation={[0, ang, 0]}><boxGeometry args={[g.width_m, oh, wallT(wl.geometry) + 0.06]} /><RealMat {...(real ? L(e.type, g) : { kind: 'paint' as const, color: g.color ?? (e.type === 'door' ? '#1a8f4d' : '#4fd1c5'), opacity: e.type === 'door' ? 1 : 0.7 })} /></mesh>);
+        const [a, b] = [wl.geometry.start as Pt, wl.geometry.end as Pt], { len, ang } = seg(a, b), t = wallT(wl.geometry), H = wl.geometry.height, isD = e.type === 'door';
+        const w = Math.min(g.width_m, len), c = Math.min(Math.max(g.offset_m, w / 2), len - w / 2), sill = Math.max(0, g.sill ?? (isD ? 0 : 0.9)), top = Math.min(H, sill + (g.h ?? (isD ? 2.1 : 1.2))), oh = top - sill;
+        const f = Math.min(0.07, w / 6, oh / 6), fc = g.frame ?? (isD ? '#5a3a1e' : '#f1efe9'), paint = { kind: 'paint' as const, color: fc, opacity: 1 };
+        const bars: [number, number, number, number][] = isD ? [[-w / 2 + f / 2, oh / 2, f, oh], [w / 2 - f / 2, oh / 2, f, oh], [0, oh - f / 2, w, f]] : [[-w / 2 + f / 2, oh / 2, f, oh], [w / 2 - f / 2, oh / 2, f, oh], [0, oh - f / 2, w, f], [0, f / 2, w, f]];
+        const mullion = !isD && w > 1.1 ? [[0, oh / 2, f * 0.7, oh]] as [number, number, number, number][] : [];
+        out.push(<group key={e.id} position={[(a[0] + b[0]) / 2, sill, (a[1] + b[1]) / 2]} rotation={[0, ang, 0]}><group position={[c - len / 2, 0, 0]}>
+          {[...bars, ...mullion].map((q, i) => <mesh castShadow key={i} position={[q[0], q[1], 0]}><boxGeometry args={[q[2], q[3], t * 0.8]} /><RealMat {...(real ? paint : { kind: 'paint' as const, color: g.color ?? (isD ? '#1a8f4d' : '#4fd1c5'), opacity: 1 })} /></mesh>)}
+          <mesh castShadow receiveShadow position={[0, oh / 2, 0]}><boxGeometry args={[w - 2 * f, oh - (isD ? f : 2 * f), isD ? 0.05 : 0.02]} /><RealMat {...(real ? L(e.type, g) : { kind: 'paint' as const, color: g.color ?? (isD ? '#1a8f4d' : '#4fd1c5'), opacity: isD ? 1 : 0.7 })} /></mesh>
+          {!isD && <mesh castShadow position={[0, -0.025, t * 0.5]}><boxGeometry args={[w + 0.12, 0.05, 0.1]} /><RealMat {...paint} /></mesh>}
+        </group></group>);
       } else if (e.type === 'equipment' && g.at) {
         out.push(<mesh castShadow receiveShadow key={e.id} position={[g.at[0], 0.5, g.at[1]]}><boxGeometry args={[1, 1, 1]} /><RealMat {...(real ? L('equipment', g) : { kind: 'paint' as const, color: '#0a6f61', opacity: 1 })} /></mesh>);
       } else if (e.type === 'fixture' && g.at) {
@@ -69,6 +85,14 @@ export default function Model({ els, lib, storeyH, center, real = true }: { els:
       } else if (e.type === 'roof' && isPitched(g)) {
         const t = roofThickness(g);
         roofFaces(g).forEach((f, i) => out.push(<mesh castShadow receiveShadow key={e.id + 'f' + i} geometry={prism(f, t)}><RealMat {...L('roof', g)} side={DoubleSide} /></mesh>));
+        // the triangles (or trapezoids) of wall between the eaves line and the roof, so no gap is left at the gable ends
+        const mine = walls.filter(w => [w.geometry.start, w.geometry.end].every((q: Pt) => q[0] >= g.rect[0] - 1.2 && q[0] <= g.rect[2] + 1.2 && q[1] >= g.rect[1] - 1.2 && q[1] <= g.rect[3] + 1.2));
+        if (mine.length) {
+          const xs = mine.flatMap(w => [w.geometry.start[0], w.geometry.end[0]]), ys = mine.flatMap(w => [w.geometry.start[1], w.geometry.end[1]]), wt = Math.max(...mine.map(w => wallT(w.geometry)));
+          const wb: [number, number, number, number] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+          gableInfill(g, wb, wt).forEach((gi, i) => { const sh = new Shape(); gi.poly.forEach((q, k) => (k ? sh.lineTo(q[0], q[1]) : sh.moveTo(q[0], q[1])));
+            out.push(<mesh castShadow receiveShadow key={e.id + 'g' + i} position={gi.axis === 'x' ? [gi.at, 0, 0] : [0, 0, gi.at]} rotation={[0, gi.axis === 'x' ? Math.PI / 2 : 0, 0]}><extrudeGeometry args={[sh, { depth: gi.t, bevelEnabled: false }]} /><RealMat {...L('wall', mine[0].geometry)} /></mesh>); });
+        }
       } else if (BOX[e.type] && (e.type === 'slab' || e.type === 'roof') && ((Array.isArray(g.holes) && g.holes.length) || (Array.isArray(g.rounds) && g.rounds.length)) && (g.poly?.length >= 3 || g.rect)) {
         const z0 = g.z0 ?? 0, z1 = g.z1 ?? 0.2, outer: number[][] = g.poly?.length >= 3 ? g.poly : [[g.rect[0], g.rect[1]], [g.rect[2], g.rect[1]], [g.rect[2], g.rect[3]], [g.rect[0], g.rect[3]]], sh = new Shape();
         outer.forEach((q, i) => (i ? sh.lineTo(q[0], -q[1]) : sh.moveTo(q[0], -q[1])));
