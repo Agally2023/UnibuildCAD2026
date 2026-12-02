@@ -13,7 +13,7 @@ import { status, type Status } from '../lib/licence';
 import { canInstall, install, isInstalled, onInstallChange } from '../lib/pwa';
 import { lastFor, loadRecents, rememberFor, rememberProject, session, togglePin, type Recents } from '../lib/session';
 import { C } from '../lib/theme';
-import { applyUpdate, checkForUpdate, isShell, online, RELEASES, thisBuild, type Check } from '../lib/update';
+import { applyUpdate, checkForUpdate, isShell, online, thisBuild, type Check } from '../lib/update';
 
 const REL = 'https://github.com/Agally2023/UnibuildCAD2026/releases/latest/download';
 type Proj = { id: string; name: string; created_at: string };
@@ -237,13 +237,11 @@ export default function Start() {
               <Text style={s.ct}>Unibuild CAD</Text>
               <Text style={s.cs}>Version {require('../package.json').version}{thisBuild() ? ` · build ${thisBuild()}` : ' · development build'}</Text>
               <Text testID="update-status" style={[s.cs, { color: chk?.state === 'available' ? C.amber : chk?.state === 'current' ? C.green : C.dim }]}>
-                {checking ? 'Checking…' : !chk ? '' : chk.state === 'available' ? 'A new version is ready.' : chk.state === 'current' ? `You have the latest version${checkedAt ? ` (checked ${checkedAt})` : ''}.` : chk.state === 'offline' ? 'Connect to Wi-Fi or mobile data to check for updates.' : chk.state === 'dev' ? 'Update checks work in the installed app.' : 'Could not reach the update server. Try again.'}
+                {checking ? 'Checking…' : !chk ? '' : chk.state === 'available' ? (isShell() ? 'A new version has been downloaded. Restart to use it.' : 'A new version is ready.') : chk.state === 'current' ? `You have the latest version${checkedAt ? ` (checked ${checkedAt})` : ''}.` : chk.state === 'offline' ? 'Connect to Wi-Fi or mobile data to check for updates.' : chk.state === 'dev' ? 'Update checks work in the installed app.' : 'Could not reach the update server. Try again.'}
               </Text>
               <View style={s.row}>
                 <Pressable testID="update-check" onPress={() => { void doCheck(); }} style={[s.btn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line }]}><Text style={s.bt}>Check for updates</Text></Pressable>
-                {chk?.state === 'available' && (isShell()
-                  ? <Pressable testID="update-download" onPress={() => { void Linking.openURL(RELEASES); }} style={s.btn}><Text style={s.bt}>Download the new setup</Text></Pressable>
-                  : <Pressable testID="update-now" onPress={() => { void applyUpdate(); }} style={s.btn}><Text style={s.bt}>Update now</Text></Pressable>)}
+                {chk?.state === 'available' && <Pressable testID="update-now" onPress={() => { void applyUpdate(); }} style={s.btn}><Text style={s.bt}>{isShell() ? 'Restart now' : 'Update now'}</Text></Pressable>}
               </View>
               <Text style={s.cs}>Your projects stay on this device. Updating does not remove them.</Text>
             </View>

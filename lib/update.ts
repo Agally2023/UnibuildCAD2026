@@ -5,14 +5,40 @@ import { Platform } from 'react-native';
 
 export const SITE = 'https://agally2023.github.io/UnibuildCAD2026/';
 export const RELEASES = 'https://github.com/Agally2023/UnibuildCAD2026/releases/latest';
-export const isShell = () => Platform.OS === 'web' && typeof window !== 'undefined' && (!!(window as any).Capacitor || /UnibuildDesktop/.test(navigator.userAgent) || /wv\)/.test(navigator.userAgent));
+export const isShell = () => Platform.OS === 'web' && typeof window !== 'undefined' && (!!(window as any).Capacitor?.isNativePlatform?.() || /UnibuildDesktop/.test(navigator.userAgent));
 export const thisBuild = (): string => (Platform.OS === 'web' && typeof document !== 'undefined' ? document.querySelector('meta[name="unibuild-build"]')?.getAttribute('content') : null) ?? '';
 export const online = () => (typeof navigator !== 'undefined' ? navigator.onLine !== false : true);
 
 export type Check = { state: 'current' | 'available' | 'offline' | 'error' | 'dev'; remote?: string; built?: string };
+
+// ---- the Windows and Android apps update themselves in the background: the new build is downloaded into the app's own storage,
+// then "Update now" switches to it. Nothing is uninstalled and the projects stay where they are. ----
+const OTA = SITE + 'ota/';
+const W = () => (typeof window !== 'undefined' ? (window as any) : {});
+const electron = () => W().ubShell as { check(): Promise<{ state: string; remote?: string }>; apply(): Promise<boolean>; onReady(cb: (v: string) => void): void } | undefined;
+const capUpdater = () => W().Capacitor?.Plugins?.CapacitorUpdater as any;
+let capReady: any = null;
+async function shellCheck(): Promise<Check> {
+  try {
+    const e = electron();
+    if (e) { const r = await e.check(); return r.state === 'ready' ? { state: 'available', remote: r.remote } : r.state === 'current' ? { state: 'current' } : r.state === 'offline' ? { state: 'offline' } : r.state === 'busy' ? { state: 'current' } : { state: 'error' }; }
+    const u = capUpdater(); if (!u) return { state: 'error' };
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 10000);
+    const remote = await (await fetch(`${OTA}version.json?t=${Date.now()}`, { cache: 'no-store', signal: ac.signal }).finally(() => clearTimeout(to))).json();
+    if (!remote.build || remote.build === thisBuild()) return { state: 'current' };
+    if (!capReady || capReady.version !== remote.build) {
+      const have = ((await u.list?.())?.bundles ?? []).find((b: any) => b.version === remote.build);   // already downloaded on an earlier start
+      capReady = have ?? await u.download({ url: `${OTA}bundle.zip`, version: remote.build });
+      try { await u.next?.(capReady); } catch {}   // and used from the next launch even if nobody taps Restart
+    }
+    return { state: 'available', remote: remote.build };
+  } catch { return { state: online() ? 'error' : 'offline' }; }
+}
+export async function applyShellUpdate() { const e = electron(); if (e) { await e.apply(); return; } const u = capUpdater(); if (u && capReady) await u.set(capReady); }
 export async function checkForUpdate(): Promise<Check> {
   if (!online()) return { state: 'offline' };
   const mine = thisBuild(); if (!mine) return { state: 'dev' };
+  if (isShell()) return shellCheck();
   try {
     const root = isShell() ? SITE : new URL(document.querySelector('script[src*="/_expo/"]')?.getAttribute('src')?.split('_expo')[0] ?? '/', window.location.href).href;
     const ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
@@ -22,6 +48,7 @@ export async function checkForUpdate(): Promise<Check> {
 }
 // web: drop the stored copy so the next load fetches the new build, then reload. Projects live in IndexedDB and are not touched.
 export async function applyUpdate() {
+  if (isShell()) { await applyShellUpdate(); return; }
   try { const regs = await navigator.serviceWorker?.getRegistrations(); await Promise.all((regs ?? []).map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch {}
   window.location.reload();
 }
@@ -40,6 +67,8 @@ async function watchOnce() {
 }
 export function startUpdateWatch() {
   if (started || Platform.OS !== 'web' || typeof window === 'undefined' || !thisBuild()) return; started = true;
+  try { void capUpdater()?.notifyAppReady?.(); } catch {}   // Android: tells the updater this build started well, so it is kept
+  try { electron()?.onReady(() => { void watchOnce(); }); } catch {}
   setTimeout(() => { void watchOnce(); }, 4000);
   window.addEventListener('online', () => { setTimeout(() => { void watchOnce(); }, 1500); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void watchOnce(); });
