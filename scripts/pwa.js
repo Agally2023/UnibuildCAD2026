@@ -15,6 +15,7 @@ if (!html.includes('manifest.webmanifest')) html = html.replace('</head>', `<lin
 fs.writeFileSync(idx, html);
 const files = []; (function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); fs.statSync(p).isDirectory() ? walk(p) : files.push(path.relative(dist, p).split(path.sep).join('/')); } })(dist);
 const list = files.filter(f => f !== 'sw.js');
+fs.writeFileSync(path.join(dist, 'files.json'), JSON.stringify(files.filter(f => f !== 'sw.js' && f !== 'version.json' && f !== 'files.json')));   // what the Windows shell downloads for an update
 const h = crypto.createHash('sha1'); for (const f of list) { h.update(f); h.update(fs.readFileSync(path.join(dist, f))); }
 // the commit id when built in CI, so the web site, the Windows app and the Android app agree on what 'latest' means
 const version = (process.env.GITHUB_SHA || h.digest('hex')).slice(0, 10);

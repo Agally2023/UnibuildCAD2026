@@ -17,7 +17,12 @@ jobs:
       - run: npm ci || npm install
       - name: Build web
         run: |
-          npm run build:web   # also makes the manifest, offline worker and version.json
+          # 1) the copy the Windows and Android apps download as an update: built for the root of an app, not the /repo/ sub-path
+          EXPO_BASE_URL= npx expo export --platform web --output-dir ota-dist
+          EXPO_BASE_URL= node scripts/pwa.js ota-dist
+          # 2) the web site itself (also makes the manifest, offline worker and version.json)
+          npm run build:web
+          mkdir -p dist/ota && cp -r ota-dist/. dist/ota/ && (cd ota-dist && zip -qr ../dist/ota/bundle.zip .)
           cp dist/index.html dist/404.html   # single-page app: unknown paths load the app
           touch dist/.nojekyll
         env:
