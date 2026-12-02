@@ -6,8 +6,7 @@ name: Release setups
 on:
   push:
     tags: ['v*']
-    branches: [main]
-    paths: ['desktop/**', 'mobile/**', 'android-res/**', '.github/workflows/release.yml']   # changes to the setups rebuild them, published as 'latest-build'
+    branches: [main]   # every change to main rebuilds the setups, published as 'latest-build', so they match the web version
   workflow_dispatch:
     inputs:
       tag: { description: 'Release tag to publish to', default: 'latest-build', required: true }
