@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { clearModelCache } from '../lib/useModel';
@@ -7,6 +7,7 @@ import { session } from '../lib/session';
 import { initBackend } from '../lib/backend';
 import { status } from '../lib/licence';
 import { registerPwa } from '../lib/pwa';
+import UpdateBanner from '../components/UpdateBanner';
 
 export default function Layout() {
   const [ready, setReady] = useState(false);
@@ -45,7 +46,7 @@ export default function Layout() {
 
   if (!ready) return null;   // the saved mode and the on-device database load first
 
-  return <Stack screenOptions={toHub as any}>
+  return <View style={{ flex: 1 }}><UpdateBanner /><Stack screenOptions={toHub as any}>
     <Stack.Screen name="index" options={{ title: 'Unibuild' }} />
     <Stack.Screen name="launcher" options={{ title: 'Start', headerShown: false }} />
     <Stack.Screen name="licence" options={{ title: 'Licence and storage', headerShown: false }} />
@@ -65,5 +66,5 @@ export default function Layout() {
     <Stack.Screen name="mep/[id]" options={{ title: 'MEP routing and sizing' }} />
     <Stack.Screen name="lateral/[id]" options={{ title: 'Wind and earthquake' }} />
     <Stack.Screen name="parts/[id]" options={{ title: 'Mechanical and Automotive' }} />
-  </Stack>;
+  </Stack></View>;
 }
