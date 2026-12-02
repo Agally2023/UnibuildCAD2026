@@ -1,7 +1,7 @@
 // Coloured, decorated building templates in regional styles (African, American, Chinese, European, Scandinavian, Japanese, Middle
 // Eastern): houses, churches, schools and apartment buildings. They are made of the ordinary plan elements, each with a colour, plus
 // 'deco' elements for lawns, paths, steps, spires, domes, trees and fences. Everything is in metres and stays editable.
-import { Draft, type Building } from './buildings';
+import { Draft, furnishZones, type Building } from './buildings';
 import { sizeOf } from './trees';
 
 type Pt = [number, number];
@@ -111,6 +111,7 @@ function villa(o: VO): Building {
   for (const sx of [0.12, 0.3, 0.7, 0.88]) d.tree(W * sx, D + 0.9, 0.7 + (sx > 0.5 ? 0.1 : 0), 'shrub');
   if (o.fence) d.fence([-5, -4, W + (o.garage ? 8 : 5), D + 6], o.fence, o.fenceGap === false ? undefined : [doorX - 1.2, doorX + 1.2]);
   o.x?.(d, W, D);
+  furnishZones(d);
   return d.fin({ key: o.key, label: o.label, group: o.region, blurb: o.blurb });
 }
 
@@ -135,7 +136,7 @@ function homestead(): Building {
   d.dCyl(0, [16, 14], 1.1, 0.7, 2.0, '#9c6b3a'); d.dCone(0, [16, 14], 1.5, 2.0, 3.4, pal.roof); d.dBox(0, [15.4, 15.2, 16.6, 16.4], 0, 0.7, BARK); d.Z(0, [15, 13, 17, 15], 'Granary');
   const f: Pt[] = [[-3, -3], [21, -3], [21, 20], [-3, 20]]; f.forEach((p, i) => d.W(0, p, f[(i + 1) % 4], { t: 0.18, h: 1.3, color: '#8b5a2b' }));
   d.tree(22, 3, 1.5, 'round'); d.tree(-5, 12, 1.2, 'round'); d.tree(23, 15, 1, 'palm'); d.paving([8.3, 4.2, 11.5, 5.8], '#b99a6b'); d.paving([3.2, 8.6, 4.8, 11.5], '#b99a6b');
-  return d.fin({ key: 'af-homestead', label: 'House · Rondavel homestead', group: 'African', blurb: 'Three round huts with thatched cones, granary, fenced compound', });
+  furnishZones(d); return d.fin({ key: 'af-homestead', label: 'House · Rondavel homestead', group: 'African', blurb: 'Three round huts with thatched cones, granary, fenced compound', });
 }
 
 // ---------- American ----------
@@ -178,7 +179,7 @@ function siheyuan(): Building {
   d.dBox(0, [10.8, 24.9, 13.2, 25.3], 0, 2.9, pal.col); d.dPyr(0, [10.2, 24.6, 13.8, 25.6], 2.9, 4.2, pal.roof);
   d.dCyl(0, [12, 14], 1.6, 0, 0.35, '#7fb8d9'); d.dCyl(0, [12, 14], 1.8, 0, 0.45, '#b9b2a2'); d.dCyl(0, [12, 14], 1.55, 0.3, 0.37, WATER);
   d.tree(8, 12, 1.1, 'round'); d.tree(16, 16, 1.1, 'round'); d.tree(-2.5, 4, 1.4, 'round'); d.tree(26.5, 20, 1.3, 'round'); d.dCone(0, [12, 6], 0.001, 0, 0.001, '#fff');
-  return d.fin({ key: 'cn-siheyuan', label: 'House · Siheyuan courtyard house', group: 'Chinese', blurb: '24 x 25 m walled compound: main hall, wings, gate, pond courtyard, grey tiled roofs, red columns' });
+  furnishZones(d); return d.fin({ key: 'cn-siheyuan', label: 'House · Siheyuan courtyard house', group: 'Chinese', blurb: '24 x 25 m walled compound: main hall, wings, gate, pond courtyard, grey tiled roofs, red columns' });
 }
 // ---------- Middle Eastern ----------
 function courtyardHouse(): Building {
@@ -199,7 +200,7 @@ function courtyardHouse(): Building {
   d.dCyl(0, [11, 10], 1.2, 0, 0.45, '#b9a97a'); d.dCyl(0, [11, 10], 1.0, 0.4, 0.5, WATER); d.dCyl(0, [11, 10], 0.15, 0.4, 1.4, '#b9a97a'); d.paving([cx0 + 0.3, cy0 + 0.3, cx1 - 0.3, cy1 - 0.3], '#d8c593', 0.05);
   d.tree(9, 8, 1.1, 'palm'); d.tree(13, 12, 1.1, 'palm'); d.tree(-3, 5, 1.3, 'palm'); d.tree(W + 3, 16, 1.2, 'palm');
   d.dBox(0, [W / 2 - 1.6, D, W / 2 + 1.6, D + 0.5], 0, 3.0, pal.trim);
-  return d.fin({ key: 'me-courtyard', label: 'House · Courtyard villa', group: 'Middle Eastern', blurb: '22 x 20 m, two floors round a fountain courtyard, flat roofs with parapets, palms' });
+  furnishZones(d); return d.fin({ key: 'me-courtyard', label: 'House · Courtyard villa', group: 'Middle Eastern', blurb: '22 x 20 m, two floors round a fountain courtyard, flat roofs with parapets, palms' });
 }
 
 // ---------- churches ----------

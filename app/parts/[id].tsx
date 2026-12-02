@@ -49,6 +49,10 @@ const Chip = ({ label, on, go, testID, danger }: { label: string; on?: boolean; 
 const Grp = ({ title, children }: { title: string; children: any }) => (<View style={s.grp}><View style={s.grpRow}>{children}</View><Text style={s.grpT}>{title}</Text></View>);
 const THUMBS = new Map<string, string>();
 const IMGS = new Map<string, string>();   // shaded previews of the realistic vehicle models   // wireframe previews of the templates, drawn once
+let seeded: Promise<number> | null = null;
+function seedThumbs(): Promise<number> {
+  return (seeded ??= (async () => { try { const m: any = await import('../../assets/thumbs.json'); const d: Record<string, string> = m.default ?? m; let n = 0; for (const k in d) { if (IMGS.has(k) || THUMBS.has(k)) continue; const v = d[k]; if (v[0] === 'I') IMGS.set(k, v.slice(1)); else THUMBS.set(k, v.slice(1)); n++; } return n; } catch { return 0; } })());
+}
 const B = ({ icon, label, go, on, testID, danger, sub, wide, thumb, img }: { icon: string; label: string; go: () => void; on?: boolean; testID?: string; danger?: boolean; sub?: string; wide?: boolean; thumb?: string; img?: string }) => (
   <Pressable testID={testID} onPress={go} style={[s.rb, wide && { width: 150 }, on && s.rbOn, danger && s.rbDanger]}>
     {wide && img ? <Image source={{ uri: img }} style={[s.thumb, { width: 130, height: 76 }]} resizeMode="contain" /> : wide ? <Svg width={130} height={76} style={s.thumb}><Path d={thumb ?? ''} stroke="#146c43" strokeWidth={1} fill="none" /></Svg> : <Text style={[s.rbI, on && { color: '#fff' }]}>{icon}</Text>}<Text style={[s.rbT, on && { color: '#fff' }]}>{label}</Text>{!!sub && <Text style={[s.rbS, on && { color: '#dff' }]} numberOfLines={3}>{sub}</Text>}
@@ -175,6 +179,11 @@ export default function Parts() {
   const [quat, setQuat] = useState<Q>(VIEWS.iso.q), [zoom, setZoom] = useState(1), last = useRef({ x: 0, y: 0 }), wrap = useRef<any>(null);
   useEffect(() => {
     if (tab !== 'tpl') return;
+    let off = false, stop = () => {};
+    // the preview pictures ship with the app, so they appear at once; only a template without one is built here
+    void seedThumbs().then(n => { if (off) return; if (n) setThumbTick(t => t + 1); stop = buildThumbs(); });
+    return () => { off = true; stop(); };
+    function buildThumbs() {
     const todo = [...TEMPLATES.map(x => ({ key: x.key, group: x.group as string, make: x.make })), { key: 'bracket', group: 'mechanical', make: sampleBracket }].filter(x => (ws === 'mech' ? x.group === 'mechanical' : x.group !== 'mechanical') && !THUMBS.has(x.key) && !IMGS.has(x.key));
     let dead = false;
     // previews are kept between visits, so the heavy boolean rebuilds run once per template, not on every open
@@ -184,6 +193,7 @@ export default function Parts() {
     const save = (k: string, v: string) => { try { LS?.setItem(ck(k), v); } catch { /* quota: fine */ } };
     const next = (i: number) => { if (dead || i >= todo.length) return; setTimeout(() => { if (dead) return; try { const d = todo[i].make(); let u = ''; if (d.vspec && Platform.OS === 'web') { const pv = evalParams(d.params).values; u = paintVehicleURL(buildVehicle(d.vspec, pv, paintFor(d.name)), VIEWS.iso.q, 130, 76, 2, 4); } if (!u) { const rb = rebuild(d); if (Platform.OS === 'web') { const lk = finishLook(d.density, d.finish); u = paintMeshURL(rb.mesh, VIEWS.iso.q, 130, 76, lk.color, lk.metal); } if (!u) { const wp = wirePath(rb.mesh, VIEWS.iso.q, 130, 76, 6); THUMBS.set(todo[i].key, wp); if (wp) save(todo[i].key, 'W' + wp); } } if (u) { IMGS.set(todo[i].key, u); save(todo[i].key, 'I' + u); } } catch { THUMBS.set(todo[i].key, ''); } setThumbTick(n => n + 1); next(i + 1); }, 30); };
     next(0); return () => { dead = true; };
+    }
   }, [tab, ws]);
   const edges = useMemo(() => featureEdges(R.mesh, 30), [R.mesh]);
   const matName = useMemo(() => FINISHES.find(x => x.key === doc.finish)?.label ?? FINISHES.find(x => x.density === doc.density)?.label ?? 'Steel', [doc.finish, doc.density]);

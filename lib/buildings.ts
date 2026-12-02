@@ -1,6 +1,7 @@
 // Ready-made building templates for the Plan: storeys, grid lines, columns, beams, slabs, walls, doors, windows, stairs, roofs and
 // rooms, placed in metres. A template is plain data (no database here); loadBuilding in lib/loadbuilding.ts writes it into a project.
 import type { Pt } from './model';
+import { sizeOf } from './trees';
 
 export type TEl = { s: number; type: string; g: any; key?: string; wall?: string; lib?: 'door' | 'window' | 'column' | 'beam' };
 export type Building = { key: string; label: string; group: string; blurb: string; storeys: { name: string; h: number }[]; els: TEl[] };
@@ -14,6 +15,13 @@ export class Draft {
   h(s: number) { return this.storeys[s].h; }
   wall(s: number, a: Pt, b: Pt, t = WT, core = false): string { const key = `w${this.n++}`; this.els.push({ s, type: 'wall', key, g: { start: a, end: b, height: this.h(s), thickness: t, ...(core ? { core: true } : {}) } }); return key; }
   open(s: number, wall: string, type: 'door' | 'window', off: number, w: number) { this.els.push({ s, type, wall, lib: type, g: { offset_m: off, width_m: w } }); }
+  // furniture and garden items are plain 'deco' blocks, in the storey's own height scale
+  items0(r: [number, number, number, number], z0: number, z1: number, color: string) { this.item(0, r, z0, z1, color); }
+  item(s: number, r: [number, number, number, number], z0: number, z1: number, color: string) { this.els.push({ s, type: 'deco', g: { shape: 'box', rect: r, z0, z1, color } }); }
+  tree(x: number, y: number, k = 1, kind: 'pine' | 'round' | 'palm' | 'cypress' | 'shrub' = 'round') {
+    const z = sizeOf(kind, k), col = { round: '#3f8a3a', pine: '#2b6a3a', palm: '#4a9a3a', cypress: '#2e6a3a', shrub: '#4d9a42' }[kind];
+    this.els.push({ s: 0, type: 'deco', g: { shape: 'tree', kind, at: [x, y], r: z.r, z0: 0, z1: z.h, color: col, seed: Math.round(x * 7.3 + y * 3.1 + k * 11) } });
+  }
   col(s: number, x: number, y: number, size = 0.3) { this.els.push({ s, type: 'column', lib: 'column', g: { at: [x, y], b: size, h: size, height: this.h(s) } }); }
   beam(s: number, a: Pt, b: Pt) { this.els.push({ s, type: 'beam', lib: 'beam', g: { start: a, end: b } }); }
   slab(s: number, r: [number, number, number, number]) { const H = this.h(s); this.els.push({ s, type: 'slab', g: { rect: r, z0: +(H - SLAB).toFixed(2), z1: H } }); }
@@ -76,6 +84,32 @@ function framed(o: Framed): Building {
   return d.done({ key: o.key, label: o.label, group: 'Framed buildings', blurb: o.blurb });
 }
 
+
+// ---- furniture, so a template looks lived in ----
+const WOOD = '#8a5a2b', SOFA = '#4a6a8a', WHITE = '#f3f1ec', STEEL = '#b9c0c6';
+function bed(d: Draft, s: number, x: number, y: number) { d.item(s, [x, y, x + 1.6, y + 2.0], 0, 0.4, WOOD); d.item(s, [x + 0.03, y + 0.03, x + 1.57, y + 1.97], 0.4, 0.58, '#e6dfd2'); d.item(s, [x + 0.1, y + 0.08, x + 0.75, y + 0.5], 0.58, 0.66, WHITE); d.item(s, [x + 0.85, y + 0.08, x + 1.5, y + 0.5], 0.58, 0.66, WHITE); d.item(s, [x - 0.45, y, x - 0.05, y + 0.4], 0, 0.5, WOOD); d.item(s, [x + 1.65, y, x + 2.05, y + 0.4], 0, 0.5, WOOD); }
+function wardrobe(d: Draft, s: number, x: number, y: number, w = 1.5) { d.item(s, [x, y, x + w, y + 0.6], 0, 2.0, '#74482a'); d.item(s, [x + w / 2 - 0.01, y - 0.02, x + w / 2 + 0.01, y], 0.2, 1.8, '#3f2a18'); }
+function bath(d: Draft, s: number, x0: number, x1: number) { d.item(s, [x0 + 0.2, 0.3, x0 + 1.9, 1.0], 0, 0.55, WHITE); d.item(s, [x0 + 0.3, 0.4, x0 + 1.8, 0.9], 0.45, 0.5, '#bcdff0'); d.item(s, [x1 - 1.0, 3.6, x1 - 0.4, 4.1], 0, 0.85, WHITE); d.item(s, [x0 + 0.3, 3.5, x0 + 0.8, 4.1], 0, 0.42, WHITE); d.item(s, [x0 + 0.3, 3.9, x0 + 0.8, 4.2], 0.42, 0.9, WHITE); }
+function lounge(d: Draft, s: number, x0: number, y1: number) { d.item(s, [x0 + 0.4, y1 - 1.2, x0 + 3.1, y1 - 0.3], 0, 0.45, SOFA); d.item(s, [x0 + 0.4, y1 - 0.5, x0 + 3.1, y1 - 0.3], 0.45, 0.95, SOFA); d.item(s, [x0 + 0.4, y1 - 3.0, x0 + 1.3, y1 - 1.4], 0, 0.45, SOFA); d.item(s, [x0 + 1.5, y1 - 2.6, x0 + 2.7, y1 - 1.8], 0, 0.4, WOOD); d.item(s, [x0 + 4.8, y1 - 0.5, x0 + 6.3, y1 - 0.25], 0, 0.5, WOOD); d.item(s, [x0 + 5.0, y1 - 0.4, x0 + 6.1, y1 - 0.3], 0.5, 1.1, '#222'); }
+function dining(d: Draft, s: number, x: number, y: number) { d.item(s, [x, y, x + 1.8, y + 1.0], 0.72, 0.78, WOOD); d.item(s, [x + 0.7, y + 0.3, x + 1.1, y + 0.7], 0, 0.72, WOOD); for (const [cx, cy] of [[0.2, -0.45], [1.2, -0.45], [0.2, 1.05], [1.2, 1.05]]) d.item(s, [x + cx, y + cy, x + cx + 0.4, y + cy + 0.4], 0, 0.5, '#6b4a2f'); }
+function kitchen(d: Draft, s: number, x0: number, x1: number, yN: number) { d.item(s, [x0 + 0.3, yN - 0.65, x1 - 0.3, yN - 0.05], 0, 0.88, '#d9d4c7'); d.item(s, [x0 + 0.3, yN - 0.7, x1 - 0.3, yN - 0.05], 0.88, 0.92, '#4a4f55'); d.item(s, [x0 + 1.6, yN - 0.55, x0 + 2.3, yN - 0.2], 0.92, 0.95, '#222'); d.item(s, [x1 - 1.4, yN - 0.5, x1 - 0.7, yN - 0.15], 0.92, 0.96, STEEL); d.item(s, [x0 + 0.3, 4.9, x0 + 1.0, 5.6], 0, 1.8, STEEL); d.item(s, [x0 + 1.6, 5.6, x0 + 3.2, 6.4], 0, 0.9, '#d9d4c7'); }
+// Furnishes every named room of a template from its name and size, so houses never look empty.
+export function furnishZones(d: Draft) {
+  for (const z of d.els.filter(e => e.type === 'zone' && e.g.rect && e.g.name)) {
+    const [a, b, c, e2] = z.g.rect as number[], x0 = Math.min(a, c), x1 = Math.max(a, c), y0 = Math.min(b, e2), y1 = Math.max(b, e2), w = x1 - x0, h = y1 - y0, n = String(z.g.name), s = z.s, cx = (x0 + x1) / 2;
+    if (w < 2.2 || h < 2.2) continue;
+    if (/bath|toilet|wc|shower/i.test(n)) { if (w >= 2.6 && h >= 2.4) { d.item(s, [x0 + 0.2, y0 + 0.2, x0 + 1.8, y0 + 0.9], 0, 0.55, WHITE); d.item(s, [x1 - 0.8, y1 - 0.7, x1 - 0.2, y1 - 0.2], 0, 0.85, WHITE); d.item(s, [x0 + 0.3, y1 - 0.8, x0 + 0.8, y1 - 0.2], 0, 0.45, WHITE); } }
+    else if (/bed|master|guest|hut/i.test(n) && !/kitchen/i.test(n)) { if (w >= 2.8 && h >= 2.8) { bed(d, s, Math.min(Math.max(cx - 0.8, x0 + 0.6), x1 - 2.2), y0 + 0.3); if (w >= 4) wardrobe(d, s, x1 - 1.9, y1 - 0.8, 1.5); } }
+    else if (/kitchen/i.test(n)) { d.item(s, [x0 + 0.2, y1 - 0.8, x1 - 0.2, y1 - 0.2], 0, 0.88, '#d9d4c7'); d.item(s, [x0 + 0.2, y1 - 0.85, x1 - 0.2, y1 - 0.2], 0.88, 0.92, '#4a4f55'); if (w >= 3) d.item(s, [x0 + 0.2, y0 + 0.2, x0 + 0.9, y0 + 0.9], 0, 1.8, STEEL); }
+    else if (/dining/i.test(n)) { if (w >= 3 && h >= 3) dining(d, s, cx - 0.9, (y0 + y1) / 2 - 0.5); }
+    else if (/living|lounge|majlis|family|sitting|reception|room$/i.test(n)) { if (w >= 3.5 && h >= 3) { d.item(s, [x0 + 0.4, y1 - 1.2, Math.min(x0 + 3.1, x1 - 0.4), y1 - 0.3], 0, 0.45, SOFA); d.item(s, [x0 + 0.4, y1 - 0.5, Math.min(x0 + 3.1, x1 - 0.4), y1 - 0.3], 0.45, 0.95, SOFA); d.item(s, [x0 + 1.0, y1 - 2.6, Math.min(x0 + 2.4, x1 - 0.6), y1 - 1.8], 0, 0.4, WOOD); } }
+    else if (/study|office/i.test(n)) { d.item(s, [x0 + 0.3, y1 - 0.9, x0 + 2.0, y1 - 0.2], 0.72, 0.78, WOOD); d.item(s, [x0 + 0.9, y1 - 1.6, x0 + 1.4, y1 - 1.1], 0, 0.5, '#444'); }
+  }
+}
+function garden(d: Draft, W: number, D: number) {
+  d.items0([-5, -5, W + 5, D + 5], -0.08, -0.01, '#86c06b'); d.items0([W - 2.2, D + 0.2, W - 0.8, D + 5], -0.01, 0.02, '#cdbf9f'); d.items0([7.8, D + 0.2, 9.2, D + 5], -0.01, 0.02, '#cdbf9f');
+  d.tree(-2.5, 3, 1, 'round'); d.tree(W + 2.8, 2, 1.1, 'round'); d.tree(-2, D + 2.5, 0.8, 'palm'); for (const x of [1.5, 3.5, 5.5, 10]) d.tree(x, -0.9, 0.7, 'shrub');
+}
 function house(storeysN: 1 | 2): Building {
   const storeys = Array.from({ length: storeysN }, (_, i) => ({ name: i ? 'First floor' : 'Ground floor', h: 3.0 }));
   const d = new Draft(storeys), W = 12, D = 9;
@@ -90,8 +124,14 @@ function house(storeysN: 1 | 2): Building {
     if (s === 0 || storeysN === 1) { d.part(s, [7, 4.5], [7, D], 2.0); d.zone(s, [0.2, 4.7, 6.9, D - 0.2], 'Living and dining'); d.zone(s, [7.1, 4.7, W - 0.2, D - 0.2], 'Kitchen'); }
     d.zone(s, [0.2, 0.2, 3.9, 4.3], 'Bedroom 1'); d.zone(s, [4.1, 0.2, 7.9, 4.3], storeysN === 1 ? 'Bedroom 2' : 'Bathroom'); d.zone(s, [8.1, 0.2, W - 0.2, 4.3], storeysN === 1 ? 'Bathroom' : 'Bedroom 2');
     if (storeysN === 2 && s === 0) d.stair(0, [0.3, 5.0, 1.5, 8.7]);
+    // furniture room by room
+    const sb = (x: number) => { bed(d, s, x + 0.7, 0.35); wardrobe(d, s, x + 1.9, 3.7, 1.6); };
+    sb(0); if (storeysN === 1) { sb(4); bath(d, s, 8.1, W - 0.2); } else { bath(d, s, 4.1, 7.9); sb(8); }
+    if (s === 0) { lounge(d, s, 0.2, D - 0.2); dining(d, s, 3.9, 5.5); kitchen(d, s, 7.1, W - 0.2, D - 0.2); }
+    else { bed(d, s, 3.6, 5.8); wardrobe(d, s, 0.6, D - 0.9, 1.6); d.item(s, [8.2, 7.6, 10.2, 8.4], 0.72, 0.78, WOOD); d.item(s, [8.8, 8.4, 9.3, 8.8], 0, 0.5, '#444'); }
     d.slab(s, [0, 0, W, D]);
   }
+  garden(d, W, D);
   d.roof(storeysN - 1, [-0.4, -0.4, W + 0.4, D + 0.4], 'gable', 25);
   return d.done(storeysN === 1 ? { key: 'house-1', label: 'Detached house, 3 bedrooms', group: 'Houses', blurb: '12 x 9 m, gable roof' } : { key: 'house-2', label: 'Two-storey house', group: 'Houses', blurb: '12 x 9 m, two floors and stair' });
 }

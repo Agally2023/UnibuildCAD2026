@@ -26,7 +26,7 @@ export default function PartScene({ mesh, quat, zoom, name = '', density = 7850,
     return { geo: g, edges: ev.length ? eg : null, c: cc, r: rr };
   }, [mesh, vehicle, name, vparts]);
   return (
-    <Canvas camera={{ position: [0, 0, 130], fov: 45, near: 1, far: 2000 }}>
+    <Canvas frameloop="demand" dpr={[1, 1.5]} camera={{ position: [0, 0, 130], fov: 45, near: 1, far: 2000 }}>
       <Studio />
       <ambientLight intensity={0.3} />
       <directionalLight position={[40, 120, 80]} intensity={2.2} />

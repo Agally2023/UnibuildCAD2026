@@ -37,7 +37,7 @@ import { drag, IDENTITY, qAxis, qMul, qRotate, turn, VIEWS } from '../lib/orbit'
 import { findFireCrossings, segCross } from '../lib/firedamper';
 import { planDxf, viewDxf } from '../lib/dxf';
 import { overhangOf, roofPlanBox } from '../lib/roof';
-import { faceCut, faceOutline, isPitched, ridgeAxis, roofFaces, roofLines, roofTop, slopeFactor } from '../lib/roof';
+import { faceCut, gableInfill, faceOutline, isPitched, ridgeAxis, roofFaces, roofLines, roofTop, slopeFactor } from '../lib/roof';
 import { circlePoints, holesOf, netArea, openingCount, roundsOf } from '../lib/model';
 import { centreOf, transformGeometry } from '../lib/transform';
 import { defaultOpts, rebarLabels, scheduleDrawing, scaleBar, cloudPath } from '../lib/sheetx';
@@ -1334,5 +1334,17 @@ console.log('\nProduct keys');
   ok('licence: expired key rejected', !parseKey(mk(10), new Date(now.getTime() + 20 * 86400000), pub).ok);
   ok('licence: typed with spaces and lower case', parseKey(mk(365).toLowerCase().replace(/-/g, '  '), now, pub).ok);
   ok('licence: nonsense rejected', !parseKey('hello', now, pub).ok && !parseKey('UB1-AAAA', now, pub).ok);
+}
+
+console.log('\nGable ends and furnishing');
+{
+  const g = { rect: [-0.4, -0.4, 12.4, 9.4], z0: 3, z1: 3.2, form: 'gable', pitch: 25, overhang: 0.4 };
+  const gi = gableInfill(g, [0, 0, 12, 9], 0.2);
+  ok('gable roof gets two end walls', gi.length === 2 && gi.every(x => x.poly.length === 5));
+  const apex = Math.max(...gi[0].poly.map(p => p[1]));
+  ok('gable end reaches the roof underside at the ridge', Math.abs(apex - (3 + Math.tan(25 * Math.PI / 180) * 4.9)) < 0.02);
+  ok('flat roof needs no gable end walls', gableInfill({ ...g, form: undefined }, [0, 0, 12, 9], 0.2).length === 0);
+  const h = BUILDINGS.find(b => b.key === 'house-1')!;
+  ok('detached house is furnished', h.els.filter(e => e.type === 'deco').length > 25);
 }
 Promise.all(pend).then(() => { console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0); });

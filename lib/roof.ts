@@ -80,3 +80,20 @@ export function faceCut(face: P3[], t: number, U: (p: Pt) => number, Dp: (p: Pt)
   }
   return hull(pts);
 }
+
+// The wall that fills the space between the top of the walls and the underside of a gable or mono roof, at the two ends of the roof.
+// wb is the bounding box of the walls under the roof, wt their thickness. Each piece is a polygon in (u, z) where u runs across the
+// roof; axis is the plan axis the piece stands square to and `at` is where its thickness starts along that axis. For the x axis u = -y,
+// so that the piece can be turned a quarter turn about the vertical.
+export function gableInfill(g: any, wb: [number, number, number, number], wt: number): { axis: 'x' | 'y'; at: number; t: number; poly: Pt[] }[] {
+  const f = roofForm(g); if (f !== 'gable' && f !== 'mono') return [];
+  const { x0, y0, x1, y1 } = walls(g), tn = Math.tan(rad(g.pitch ?? 0)), z0 = g.z0 ?? (g.z1 - roofThickness(g)), ax = ridgeAxis(g);
+  const [wx0, wy0, wx1, wy1] = wb, out: { axis: 'x' | 'y'; at: number; t: number; poly: Pt[] }[] = [];
+  // u runs across the roof, from lo to hi; under(u) is the underside of the roof there
+  const [lo, hi, r0, r1, c0, c1] = ax === 'x' ? [wy0, wy1, y0, y1, wx0, wx1] : [wx0, wx1, x0, x1, wy0, wy1];
+  const under = (u: number) => (f === 'gable' ? z0 + tn * Math.min(u - r0, r1 - u) : z0 + tn * (g.flip ? r1 - u : u - r0));
+  const mid = Math.min(hi, Math.max(lo, (r0 + r1) / 2));
+  const up: Pt[] = f === 'gable' ? [[lo, z0], [lo, under(lo)], [mid, under(mid)], [hi, under(hi)], [hi, z0]] : [[lo, z0], [lo, under(lo)], [hi, under(hi)], [hi, z0]];
+  for (const c of [c0, c1]) out.push(ax === 'x' ? { axis: 'x', at: c - wt / 2, t: wt, poly: up.map(([u, z]) => [-u, z] as Pt) } : { axis: 'y', at: c - wt / 2, t: wt, poly: up });
+  return out;
+}
