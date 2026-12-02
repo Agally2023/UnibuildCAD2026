@@ -2,7 +2,7 @@
 // a searchable list of recent projects with pinning, and the licence, storage and install status at the top.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { supabase } from '../lib/supabase';
 import { BUILDINGS, type Building } from '../lib/buildings';
@@ -66,7 +66,8 @@ function Ico({ k, c, size = 44 }: { k: Ws['icon']; c: string; size?: number }) {
 export default function Start() {
   const router = useRouter();
   const { width } = useWindowDimensions(), wide = width >= 820;
-  const [tab, setTab] = useState<Tab>('create'), [projects, setProjects] = useState<Proj[]>([]), [rec, setRec] = useState<Recents>({});
+  const { tab: want } = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<Tab>((['create', 'templates', 'recent', 'learn', 'new', 'update'] as string[]).includes(want ?? '') ? (want as Tab) : 'create'), [projects, setProjects] = useState<Proj[]>([]), [rec, setRec] = useState<Recents>({});
   const [q, setQ] = useState(''), [sort, setSort] = useState<'recent' | 'name'>('recent'), [grid, setGrid] = useState(true), [err, setErr] = useState('');
   const [st, setSt] = useState<Status | null>(null), [email, setEmail] = useState(''), [inst, setInst] = useState(canInstall()), [busy, setBusy] = useState(false);
 

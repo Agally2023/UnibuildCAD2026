@@ -51,6 +51,7 @@ export default function Licence() {
           {web && backend.mode === 'local' && <><Pressable testID="backup" style={s.btn} onPress={() => { void backup(); }}><Text style={s.bt}>Save backup file</Text></Pressable><Pressable style={[s.btn, s.alt]} onPress={restore}><Text style={s.bt}>Restore backup</Text></Pressable></>}
         </View>
       </View>
+      <Pressable testID="licence-update" onPress={() => router.replace('/launcher?tab=update' as any)}><Text style={{ color: C.blue, fontSize: 15 }}>Check for updates ›</Text></Pressable>
       <Pressable onPress={() => router.canGoBack() ? router.back() : router.replace('/launcher' as any)}><Text style={{ color: C.blue, fontSize: 15 }}>← Back</Text></Pressable>
     </ScrollView>
   );

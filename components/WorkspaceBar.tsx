@@ -12,6 +12,7 @@ export default function WorkspaceBar({ current, projectId }: { current: WS; proj
       <Pressable testID="ws-back" onPress={back} accessibilityLabel="Go back" style={s.back}><Text style={s.backT}>←</Text></Pressable>
       <View testID={`ws-${current}`} style={[s.b, s.on]}><Text style={[s.t, s.tOn]} numberOfLines={1}>{(() => { const it = ITEMS.find(x => x[0] === current)!; return `${it[1]} ${it[2]}`; })()}</Text></View>
       <View style={{ flex: 1 }} />
+      <Pressable testID="ws-update" onPress={() => r.replace('/launcher?tab=update' as any)} accessibilityLabel="Check for updates" style={[s.b, { marginBottom: 0 }]}><Text style={s.t}>{narrow ? '⟳' : '⟳ Update'}</Text></Pressable>
       <Pressable testID="ws-start" onPress={() => r.replace('/launcher' as any)} accessibilityLabel="Back to the Start screen" style={[s.b, { marginBottom: 0 }]}><Text style={s.t}>{narrow ? '⌂' : '⌂ Start'}</Text></Pressable>
     </View>
   );
