@@ -278,6 +278,7 @@ function school(o: SO): Building {
     const [x0, y0, x1, y1] = r, horiz = x1 - x0 >= y1 - y0, len = horiz ? x1 - x0 : y1 - y0, nr = Math.max(2, Math.round(len / 7.5)), cw = len / nr;
     for (let s = 0; s < o.n; s++) {
       const col = o.bands ? o.bands[s % o.bands.length] : pal.wall, k = d.bx(s, r, { color: col, t: 0.3 }), front = horiz ? k[2] : k[1], back = horiz ? k[0] : k[3];
+      if (s < o.n - 1) d.F(s, r);   // a floor between the storeys
       for (let i = 0; i < nr; i++) {
         const c = (i + 0.5) * cw;
         if (s === 0) d.dr(s, front, c, 1.1, { h: 2.3 }); else d.wn(s, front, c, 1.8, { h: 1.5, sill: 0.9 });
@@ -314,6 +315,7 @@ function tower(o: AO): Building {
   const floor = (s: number, r: R4, bi: number, front: boolean) => {
     const [x0, y0, x1, y1] = r, W = x1 - x0, D = y1 - y0, col = o.blockColors ? o.blockColors[bi % o.blockColors.length] : o.bands ? o.bands[s % o.bands.length] : pal.wall, k = d.bx(s, r, { color: col, t: 0.3 });
     const nw = Math.max(1, Math.round(W / per));
+    if (s < o.n - 1) d.F(s, r);   // a floor between the storeys
     if (s === 0 && o.shops) d.spread(s, k[2], W, Math.max(1, Math.round(W / 4.5)), 2.6, [W / 2], { h: 2.4, sill: 0.3 }); else d.spread(s, k[2], W, nw, 1.3, s === 0 ? [W / 2] : [], { h: 1.4, sill: 0.9 });
     if (s === 0) d.dr(s, k[2], W / 2, o.stoop ? 1.2 : 2, { h: 2.6 });
     d.spread(s, k[0], W, nw, 1.3, [], { h: 1.4, sill: 0.9 });
