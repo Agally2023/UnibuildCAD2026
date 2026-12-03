@@ -126,11 +126,11 @@ export function bodyLoft(o: Loft) {
 }
 
 const FR: Record<string, { wx: number; rx: number; rrx: number; bx: number; hf: number; hh: number; bh: number; cw: number; pf: number; pr: number }> = {
-  sedan: { wx: 0.27, rx: 0.42, rrx: 0.66, bx: 0.80, hf: 0.52, hh: 0.60, bh: 0.64, cw: 0.84, pf: 2.0, pr: 2.2 },
-  hatch: { wx: 0.26, rx: 0.40, rrx: 0.84, bx: 0.96, hf: 0.50, hh: 0.58, bh: 0.78, cw: 0.86, pf: 2.0, pr: 4.2 },
-  suv: { wx: 0.27, rx: 0.37, rrx: 0.88, bx: 0.98, hf: 0.54, hh: 0.60, bh: 0.80, cw: 0.88, pf: 2.0, pr: 5 },
-  coupe: { wx: 0.30, rx: 0.45, rrx: 0.66, bx: 0.78, hf: 0.50, hh: 0.62, bh: 0.64, cw: 0.84, pf: 2.0, pr: 2.0 },
-  super: { wx: 0.34, rx: 0.49, rrx: 0.60, bx: 0.74, hf: 0.40, hh: 0.70, bh: 0.78, cw: 0.80, pf: 1.7, pr: 1.7 },
+  sedan: { wx: 0.31, rx: 0.49, rrx: 0.64, bx: 0.83, hf: 0.50, hh: 0.62, bh: 0.69, cw: 0.80, pf: 1.1, pr: 1.25 },
+  hatch: { wx: 0.29, rx: 0.45, rrx: 0.82, bx: 0.96, hf: 0.50, hh: 0.60, bh: 0.80, cw: 0.82, pf: 1.1, pr: 2.2 },
+  suv: { wx: 0.28, rx: 0.40, rrx: 0.88, bx: 0.98, hf: 0.54, hh: 0.62, bh: 0.82, cw: 0.86, pf: 1.2, pr: 3.2 },
+  coupe: { wx: 0.33, rx: 0.50, rrx: 0.62, bx: 0.80, hf: 0.48, hh: 0.62, bh: 0.68, cw: 0.80, pf: 1.1, pr: 1.2 },
+  super: { wx: 0.35, rx: 0.50, rrx: 0.60, bx: 0.74, hf: 0.38, hh: 0.70, bh: 0.78, cw: 0.78, pf: 1.2, pr: 1.5 },
   pickup: { wx: 0.21, rx: 0.25, rrx: 0.45, bx: 0.51, hf: 0.50, hh: 0.56, bh: 0.60, cw: 0.84, pf: 2.4, pr: 5 },
   van: { wx: 0.17, rx: 0.23, rrx: 0.93, bx: 0.99, hf: 0.46, hh: 0.60, bh: 0.60, cw: 0.93, pf: 1.6, pr: 9 },
   wedge: { wx: 0.30, rx: 0.40, rrx: 0.86, bx: 0.98, hf: 0.44, hh: 0.60, bh: 0.78, cw: 0.92, pf: 1.2, pr: 1.2 },
@@ -157,7 +157,7 @@ export function car(spec: VSpec, p: P, paint: V3): VPart[] {
   };
   const body = new B('Body shell', 'paint', paint);
   const capF = W * 0.20;
-  bodyLoft({ m: body, x0: 0, x1: tail, z0, z1: zTop, hw: () => hwB, n: 4.2, capF, capR: W * 0.14, arches, col: paint });
+  bodyLoft({ m: body, x0: 0, x1: tail, z0, z1: zTop, hw: () => hwB, n: pick || style === 'van' ? 4.2 : 5, capF, capR: W * 0.14, arches, col: paint });
   out.push(body.part);
   // cabin: windows are left open in the paint and filled with glass
   const zb = (x: number) => zTop(x) - 60;
@@ -202,7 +202,7 @@ export function car(spec: VSpec, p: P, paint: V3): VPart[] {
   const doorX = two ? [wxA0 - 0.06 * L, wxRear + 0.02 * L] : [wxA0 - 0.06 * L, mid, wxRear + 0.04 * L];
   const sill = z0(fo + wb / 2) + 130;
   for (const sd of [-1, 1]) for (const dx of doorX) ribbon(seam, [[dx, sd * (hwB + 2), sill], [dx, sd * (hwB + 2), zTop(dx) - 8]], 4, [0, sd, 0]);
-  const handles = new B('Door handles', 'chrome');
+  const handles = new B('Door handles', 'paint', paint);
   for (const sd of [-1, 1]) for (let k = 0; k < doorX.length - 1; k++) { const hx = doorX[k + 1] - 0.05 * L - 40; rbox(handles, [hx, sd * (hwB + 3), zTop(hx) - 55], [75, 6, 11], 3, 0, 6, 8); }
   out.push(seam.part, handles.part);
   // lamps, grille, bumpers, plates, mirrors
@@ -212,6 +212,11 @@ export function car(spec: VSpec, p: P, paint: V3): VPart[] {
   if (spec.brand !== 'Tesla' && style !== 'super') rbox(blk, [58, 0, znose - 120], [48, W * 0.17, 55], 5, 0, 8, 12);
   rbox(blk, [78, 0, z0(30) + 85], [62, W * 0.27, 50], 4, 0, 8, 12);
   rbox(blk, [tail - 70, 0, z0(tail) + 80], [62, W * 0.33, 48], 4, 0, 8, 12);
+  // modern light signature: slim LED daytime-running strips and a full-width tail light bar
+  const led = new B('LED daytime lights', 'lamp'), bar2 = new B('LED tail bar', 'tail');
+  for (const sd of [-1, 1]) rbox(led, [hl[0] - 6 + (style === 'super' ? 30 : 0), sd * W * 0.30, hl[2] + (style === 'super' ? 10 : 0) + 38], [26, W * 0.125, 4], 4, 0, 4, 14);
+  if (!pick && style !== 'van' && !panel) rbox(bar2, [tail - 22, 0, zTop(tail - 60) - 92], [10, W * 0.27, 9], 4, 0, 4, 20);
+  out.push(led.part, bar2.part);
   rbox(plate, [64, 0, z0(30) + 150], [8, 260, 65], 8, 0, 4, 8); rbox(plate, [tail - 18, 0, z0(tail) + 300], [8, 260, 65], 8, 0, 4, 8);
   out.push(lamp.part, tailm.part, blk.part, plate.part);
   const mir = new B('Mirrors', 'paint', paint), mirb = new B('Mirror bases', 'black', [0.03, 0.03, 0.035]);
@@ -242,7 +247,7 @@ export function car(spec: VSpec, p: P, paint: V3): VPart[] {
     const ch = new B('Chassis rails', 'metal'); for (const sd of [-1, 1]) rbox(ch, [(fo + L) / 2, sd * bw * 0.5, gc + 90], [(L - fo) / 2, 40, 80], 4, 0, 4, 8);
     out.push(bed.part, liner.part, ch.part);
   }
-  const wo: WOpt = { rw, tw, spokes: style === 'super' ? 10 : style === 'suv' || pick || style === 'wedge' ? 6 : 5, sw: style === 'super' ? 0.35 : style === 'suv' || pick ? 0.5 : 0.45 };
+  const wo: WOpt = { rw, tw, spokes: style === 'super' ? 12 : style === 'suv' || pick || style === 'wedge' ? 7 : 10, sw: style === 'super' ? 0.30 : style === 'suv' || pick ? 0.46 : 0.36 };
   const wy = W / 2 - tw / 2 - 22;
   for (const [i, ax] of [fo, fo + wb].entries()) for (const sd of [-1, 1]) wheel(out, [ax, sd * wy, rw], sd, wo, `${i ? 'rear' : 'front'} ${sd > 0 ? 'right' : 'left'}`);
   return out;

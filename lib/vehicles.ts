@@ -47,7 +47,7 @@ function wheelSet(id: string, label: string, xs: string[], rExpr: string, wExpr:
 
 export function sedan(): PartDoc {
   const d = newPart('Sedan'); d.vspec = { kind: 'car', style: 'sedan' };
-  d.params = params({ L: 4600, W: 1800, wb: 2700, fo: 900, gc: 220, bh: 520, H: 1450, cl: 2000, cx: 1250, ch: 560, rw: 330, tw: 225, tr: 'W-tw-120' });
+  d.params = params({ L: 4800, W: 1880, wb: 2880, fo: 930, gc: 150, bh: 560, H: 1440, cl: 2000, cx: 1350, ch: 620, rw: 350, tw: 235, tr: 'W-tw-120' });
   const v = evalParams(d.params).values;
   d.steps = [
     ...blk('f1', 'Lower body', 'XZ', '0', ['0', 'gc', 'L', 'bh'], 'W', 'new', v),

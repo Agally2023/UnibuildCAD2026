@@ -2,6 +2,7 @@
 // Rebuilding replays the timeline from the top: parameters are evaluated, each sketch is solved, each feature adds to or cuts the body.
 import { calc, evalParams, profiles, solveSketch, type Sketch, type SolveInfo } from './sketch';
 import { extrudeEdges, holeProfile, insetRegions, latheAt, loft, mirrorMesh, sweepTube, threadMesh, type HoleKind } from './feat';
+import { makePrim, type PrimShape } from './prims';
 import { boolean, bounds, centroid, concat, extrude, revolve, rotateMesh, surfaceArea, translateMesh, volume, type Mesh, type Plane } from './solid';
 
 export type Op = 'new' | 'join' | 'cut';
@@ -22,7 +23,13 @@ export type MirrorStep = { id: string; type: 'mirror'; name: string; of: string;
 // Helical thread about a world axis: a ridge (op add) or groove (op cut) that follows the pitch along the length.
 // Depth is how far it reaches from radius r: positive outward, negative inward.
 export type ThreadStep = { id: string; type: 'thread'; name: string; axis: 'x' | 'y' | 'z'; cx: string; cy: string; cz: string; r: string; pitch: string; length: string; depth: string; op: Op; off?: boolean };
-export type Step = SketchStep | FeatureStep | PatternStep | HoleStep | LoftStep | SweepStep | MirrorStep | ThreadStep;
+// Primitive solid placed at x, y, z (its base centre; its corner for a box or wedge). Sizes by shape: see lib/prims.ts
+export type PrimStep = { id: string; type: 'prim'; name: string; shape: PrimShape; x: string; y: string; z: string; a: string; b: string; c: string; op: Op; off?: boolean };
+// Move, rotate or copy the most recent solid (copy leaves it where it is and adds a moved duplicate as a new solid)
+export type XformStep = { id: string; type: 'xform'; name: string; mode: 'move' | 'rotate' | 'copy'; dx: string; dy: string; dz: string; axis: 'x' | 'y' | 'z'; angle: string; cx: string; cy: string; cz: string; off?: boolean };
+// Union, subtract or intersect the separate solids: the first solid is the base, the others are the objects taken from it
+export type CombineStep = { id: string; type: 'combine'; name: string; mode: 'union' | 'subtract' | 'intersect'; off?: boolean };
+export type Step = PrimStep | XformStep | CombineStep | SketchStep | FeatureStep | PatternStep | HoleStep | LoftStep | SweepStep | MirrorStep | ThreadStep;
 export type PartDoc = { v: 1; name: string; kind?: 'vehicle'; vspec?: VSpec; params: { name: string; expr: string }[]; steps: Step[]; upTo?: number; density: number; finish?: string; drawing?: import('./dwgTypes').DrawingDoc; asm?: import('./assembly').Asm };   // density kg/m³
 
 import type { VSpec } from './vmodel';
@@ -87,6 +94,32 @@ export function rebuild(doc: PartDoc): Rebuilt {
       if (st.type === 'mirror') {
         const tool = tools[st.of]; if (!tool) throw new Error('The feature to mirror is missing, switched off or comes later');
         const m = mirrorMesh(tool.m, st.plane, calc(st.offset || '0', values)); tools[st.id] = { m, op: tool.op }; apply(m, tool.op);
+        remember(mkey, { bodies: [...bodies], tools: { ...tools } }); continue;
+      }
+      if (st.type === 'prim') {
+        const a = calc(st.a || '0', values), b = calc(st.b || '0', values), c = calc(st.c || '0', values);
+        if (a <= 0 || (st.shape !== 'sphere' && st.shape !== 'torus' && c <= 0) || ((st.shape === 'box' || st.shape === 'wedge' || st.shape === 'torus') && b <= 0)) throw new Error('Sizes must be above zero');
+        if (st.shape === 'cone' && (b < 0 || b >= a && a <= 0)) throw new Error('Top radius cannot be negative');
+        const m = translateMesh(makePrim(st.shape, a, b, c), [calc(st.x || '0', values), calc(st.y || '0', values), calc(st.z || '0', values)]);
+        tools[st.id] = { m, op: st.op }; apply(m, st.op);
+        remember(mkey, { bodies: [...bodies], tools: { ...tools } }); continue;
+      }
+      if (st.type === 'xform') {
+        if (!bodies.length) throw new Error('Nothing to move yet. Make a solid first.');
+        const last = bodies[bodies.length - 1];
+        const mv = (m: Mesh) => translateMesh(m, [calc(st.dx || '0', values), calc(st.dy || '0', values), calc(st.dz || '0', values)]);
+        const ro = (m: Mesh) => rotateMesh(m, st.axis, calc(st.angle || '0', values), [calc(st.cx || '0', values), calc(st.cy || '0', values), calc(st.cz || '0', values)]);
+        // arrays and mirrors repeat the solid where it now stands, so the latest independent tool follows the move
+        const lastNew = Object.keys(tools).filter(k => tools[k].op === 'new').pop(), xfm = st.mode === 'rotate' ? ro : mv;
+        if (st.mode === 'copy') { bodies = [...bodies, mv(last)]; tools[st.id] = { m: mv(lastNew ? tools[lastNew].m : last), op: 'new' }; }
+        else { bodies = [...bodies.slice(0, -1), xfm(last)]; if (lastNew) tools[lastNew] = { m: xfm(tools[lastNew].m), op: 'new' }; }
+        remember(mkey, { bodies: [...bodies], tools: { ...tools } }); continue;
+      }
+      if (st.type === 'combine') {
+        if (bodies.length < 2) throw new Error('Needs at least two separate solids. Add the second with op New body.');
+        const [base, ...rest] = bodies; let r = base;
+        for (const o of rest) r = st.mode === 'union' ? boolean(r, o, 'join') : st.mode === 'subtract' ? boolean(r, o, 'cut') : boolean(r, boolean(r, o, 'cut'), 'cut');
+        bodies = [r];
         remember(mkey, { bodies: [...bodies], tools: { ...tools } }); continue;
       }
       if (st.type === 'thread') {

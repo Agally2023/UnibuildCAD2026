@@ -1347,4 +1347,22 @@ console.log('\nGable ends and furnishing');
   const h = BUILDINGS.find(b => b.key === 'house-1')!;
   ok('detached house is furnished', h.els.filter(e => e.type === 'deco').length > 25);
 }
+
+// ---- 3D modelling from scratch: primitives, array, subtract (the laundry-basket workflow) ----
+{
+  const d = newPart('Basket');
+  const prim = (id: string, shape: any, a: string, b: string, c: string, x = '0', y = '0', z = '0'): any => ({ id, type: 'prim', name: id, shape, x, y, z, a, b, c, op: 'new' });
+  d.steps = [prim('p1', 'cylinder', '40', '0', '100'), prim('p2', 'box', '6', '6', '120', '30', '-3', '-10')];
+  d.steps.push({ id: 'ar', type: 'pattern', name: 'Polar', of: 'p2', mode: 'circular', count: '8', dx: '0', dy: '0', dz: '0', axis: 'z', angle: '360', cx: '0', cy: '0', cz: '0' } as any);
+  const before = rebuild(d); ok('primitives make separate solids', before.bodies.length === 9, String(before.bodies.length));
+  d.steps.push({ id: 'sub', type: 'combine', name: 'Subtract', mode: 'subtract' } as any);
+  const after = rebuild(d); ok('subtract leaves one solid', after.bodies.length === 1 && after.errors.length === 0, JSON.stringify(after.errors));
+  ok('subtract removes material', after.stats!.volume < Math.PI * 1600 * 100 - 1000, String(after.stats?.volume));
+  const m = newPart('M'); m.steps = [prim('a', 'box', '10', '10', '10'), { id: 'x', type: 'xform', name: 'Move', mode: 'move', dx: '50', dy: '0', dz: '0', axis: 'z', angle: '0', cx: '0', cy: '0', cz: '0' } as any];
+  const mr = rebuild(m); ok('move shifts the solid', Math.abs(mr.stats!.com[0] - 55) < 1e-6, String(mr.stats?.com));
+  m.steps.push({ id: 'y', type: 'xform', name: 'Copy', mode: 'copy', dx: '0', dy: '30', dz: '0', axis: 'z', angle: '0', cx: '0', cy: '0', cz: '0' } as any);
+  ok('copy adds a second solid', rebuild(m).bodies.length === 2);
+  m.steps.push({ id: 'z', type: 'combine', name: 'Intersect', mode: 'intersect' } as any);
+  ok('intersect of disjoint solids is empty or tiny', (rebuild(m).stats?.volume ?? 0) < 1e-3);
+}
 Promise.all(pend).then(() => { console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0); });
