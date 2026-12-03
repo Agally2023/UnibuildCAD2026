@@ -224,7 +224,7 @@ export function seat(): PartDoc {
 }
 
 // Densities (kg/m³ of the modelled solid) chosen so that the mass shown equals the real kerb weight of the template.
-const DENS: Record<string, number> = { sedan: 231, pickup: 245, boxTruck: 316, bus: 880, motorcycle: 1504, bicycle: 2000, trailer: 363, tractor: 741, ladder: 7850, axle: 7850, engine: 2700, wheel: 1100, seat: 350 };
+const DENS: Record<string, number> = { sedan: 199, pickup: 245, boxTruck: 316, bus: 880, motorcycle: 1504, bicycle: 2000, trailer: 363, tractor: 741, ladder: 7850, axle: 7850, engine: 2700, wheel: 1100, seat: 350 };
 
 export const VEHICLE_TEMPLATES: Template[] = [
   { key: 'sedan', label: 'Sedan car', group: 'vehicle', blurb: 'Four-door car: body, cabin, four wheels in arches', make: sedan },

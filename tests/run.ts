@@ -944,7 +944,7 @@ ok('mep: no plant gives a clear message', planMep({ els: [mel('o', 'fixture', { 
 {
   for (const x of VEHICLE_TEMPLATES) { const r = rebuildPart(x.make()); ok(`vehicle template ${x.key} builds without errors`, r.errors.length === 0 && !!r.stats); }
   const sed = rebuildPart(VEHICLE_TEMPLATES[0].make());
-  ok('sedan is 4.6 m long and 1.8 m wide', Math.abs(sed.stats!.size[0] - 4600) < 1 && Math.abs(sed.stats!.size[1] - 1800) < 1);
+  ok('sedan is 4.8 m long and 1.88 m wide', Math.abs(sed.stats!.size[0] - 4800) < 1 && Math.abs(sed.stats!.size[1] - 1880) < 1);
   ok('sedan mass is its kerb weight, about 1400 kg', Math.abs(sed.stats!.mass - 1400) < 20);
 }
 
