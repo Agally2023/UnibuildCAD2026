@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, PanResponder, Platform, ScrollView, StyleSheet } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useModel } from '../../lib/useModel';
 import { groupByStory } from '../../lib/model';
 import { drag, Axis, Q, turn, VIEWS } from '../../lib/orbit';
@@ -10,6 +10,8 @@ const STEP = Math.PI / 12;   // 15 degrees
 
 export default function View3D() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const back = () => router.navigate(`/project/${id}` as any);
   const { els, lib, stories } = useModel(id);
   const [quat, setQuat] = useState<Q>(VIEWS.iso.q);
   const [zoom, setZoom] = useState(1);
@@ -55,6 +57,7 @@ export default function View3D() {
   return (
     <View style={s.wrap}>
       <View ref={wrap} style={s.canvas} {...pan.panHandlers}><Scene stories={scene} lib={libMap} center={center} extent={extent} quat={quat} zoom={zoom} /></View>
+      <Pressable onPress={back} accessibilityLabel="Back to 2D plan" style={s.backBtn}><Text style={s.backT}>←  Back to 2D plan</Text></Pressable>
       <ScrollView style={s.bar} contentContainerStyle={{ gap: 8, padding: 10 }}>
         <Text style={s.t}>{els.length} elements · {groups.length} storey{groups.length > 1 ? 's' : ''} · drag to turn freely in any direction · {Platform.OS === 'web' ? 'Shift+drag (or Roll) spins about the view axis · wheel zooms · arrow keys and Q, E turn by 15°' : 'use Roll to spin about the view axis'}</Text>
         <View style={s.row}>
@@ -74,6 +77,8 @@ export default function View3D() {
   );
 }
 const s = StyleSheet.create({
+  backBtn: { position: 'absolute', top: 12, left: 12, backgroundColor: '#146c43', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, elevation: 4, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 4, zIndex: 10 },
+  backT: { color: '#fff', fontWeight: '800', fontSize: 15 },
   wrap: { flex: 1 }, canvas: { flex: 1, backgroundColor: '#eef1f3' }, bar: { maxHeight: 150 },
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   t: { color: '#4f6a5b' }, k: { color: '#0a2e1f', fontWeight: '700', minWidth: 70 },

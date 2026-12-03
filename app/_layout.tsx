@@ -39,6 +39,9 @@ export default function Layout() {
 
   const toHub = ({ route }: { route: { name: string; params?: any } }) => ({
     headerTitleStyle: { fontWeight: '700' as const },
+    headerLeft: route.params?.id && !['hub/[id]', 'project/[id]', 'parts/[id]'].includes(route.name)
+      ? () => <Pressable style={{ paddingRight: 14, paddingVertical: 8 }} onPress={() => router.navigate(`/project/${route.params.id}` as any)}><Text style={{ color: '#146c43', fontWeight: '800', fontSize: 15 }}>← Plan</Text></Pressable>
+      : undefined,
     headerRight: route.params?.id && route.name !== 'hub/[id]' && route.name !== 'project/[id]'
       ? () => <Pressable style={{ paddingHorizontal: 12, paddingVertical: 8 }} onPress={() => router.navigate(`/hub/${route.params.id}` as any)}><Text style={{ color: '#146c43', fontWeight: '700' }}>☰ Modules</Text></Pressable>
       : undefined,

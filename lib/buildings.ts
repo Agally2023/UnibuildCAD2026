@@ -14,7 +14,13 @@ export class Draft {
   constructor(readonly storeys: { name: string; h: number }[]) {}
   h(s: number) { return this.storeys[s].h; }
   wall(s: number, a: Pt, b: Pt, t = WT, core = false): string { const key = `w${this.n++}`; this.els.push({ s, type: 'wall', key, g: { start: a, end: b, height: this.h(s), thickness: t, ...(core ? { core: true } : {}) } }); return key; }
-  open(s: number, wall: string, type: 'door' | 'window', off: number, w: number) { this.els.push({ s, type, wall, lib: type, g: { offset_m: off, width_m: w } }); }
+  open(s: number, wall: string, type: 'door' | 'window', off: number, w: number) {
+    // an opening never sits on top of another: a door replaces windows in its way, a window gives way to anything already there
+    const clash = (e: TEl) => e.wall === wall && e.g.offset_m !== undefined && Math.abs(e.g.offset_m - off) < (e.g.width_m + w) / 2 - 0.01;
+    if (type === 'window' && this.els.some(clash)) return;
+    if (type === 'door') this.els = this.els.filter(e => !(e.lib === 'window' && clash(e)));
+    this.els.push({ s, type, wall, lib: type, g: { offset_m: off, width_m: w } });
+  }
   // furniture and garden items are plain 'deco' blocks, in the storey's own height scale
   items0(r: [number, number, number, number], z0: number, z1: number, color: string) { this.item(0, r, z0, z1, color); }
   item(s: number, r: [number, number, number, number], z0: number, z1: number, color: string) { this.els.push({ s, type: 'deco', g: { shape: 'box', rect: r, z0, z1, color } }); }
@@ -43,7 +49,40 @@ export class Draft {
     for (let i = 0; i <= nx; i++) this.grid([i * bx, -1.5], [i * bx, D + 1.5], String(i + 1));
     for (let j = 0; j <= ny; j++) this.grid([-1.5, j * by], [W + 1.5, j * by], String.fromCharCode(65 + j));
   }
-  done(b: Omit<Building, 'els' | 'storeys'>): Building { return { ...b, storeys: this.storeys, els: this.els }; }
+  // a wall lying wholly on top of a longer collinear wall on the same storey is a duplicate (it z-fights in 3D):
+  // drop it and hand its openings to the wall underneath, unless that wall already has an opening there
+  dedupe() {
+    const walls = () => this.els.filter(e => e.type === 'wall');
+    for (const b of walls()) {
+      const [bx0, by0] = b.g.start, [bx1, by1] = b.g.end, bl = Math.hypot(bx1 - bx0, by1 - by0);
+      for (const a of walls()) {
+        if (a === b || a.s !== b.s) continue;
+        const [ax0, ay0] = a.g.start, [ax1, ay1] = a.g.end, al = Math.hypot(ax1 - ax0, ay1 - ay0); if (al < bl - 1e-6) continue;
+        const ux = (ax1 - ax0) / al, uy = (ay1 - ay0) / al, off = (x: number, y: number) => (x - ax0) * ux + (y - ay0) * uy, perp = (x: number, y: number) => Math.abs((x - ax0) * uy - (y - ay0) * ux);
+        if (perp(bx0, by0) > 0.03 || perp(bx1, by1) > 0.03) continue;
+        const o0 = off(bx0, by0), o1 = off(bx1, by1), lo = Math.min(o0, o1), hi = Math.max(o0, o1);
+        if (lo < -0.03 || hi > al + 0.03 || (a.g.thickness ?? 0) + 0.001 < (b.g.thickness ?? 0) - 0.06) continue;
+        const mine = this.els.filter(o => o.wall === b.key), theirs = this.els.filter(o => o.wall === a.key);
+        for (const o of mine) {
+          const c = o0 <= o1 ? lo + o.g.offset_m : hi - o.g.offset_m, w = o.g.width_m;
+          if (theirs.some(t => Math.abs(t.g.offset_m - c) < (t.g.width_m + w) / 2 + 0.05)) { this.els.splice(this.els.indexOf(o), 1); continue; }
+          o.wall = a.key; o.g = { ...o.g, offset_m: +c.toFixed(3) };
+        }
+        this.els.splice(this.els.indexOf(b), 1); break;
+      }
+    }
+    // a window with another wall running into it is bricked up by that wall: drop it
+    for (const o of this.els.filter(e => e.lib === 'window')) {
+      const w = this.els.find(e => e.key === o.wall); if (!w) continue;
+      const [x0, y0] = w.g.start, [x1, y1] = w.g.end, L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L;
+      const hit = this.els.some(v => v.type === 'wall' && v !== w && v.s === w.s && [v.g.start, v.g.end].some((p: Pt) => {
+        const t = (p[0] - x0) * ux + (p[1] - y0) * uy, perp = Math.abs((p[0] - x0) * uy - (p[1] - y0) * ux);
+        return perp <= (w.g.thickness + v.g.thickness) / 2 + 0.05 && t > o.g.offset_m - o.g.width_m / 2 - 0.05 && t < o.g.offset_m + o.g.width_m / 2 + 0.05;
+      }));
+      if (hit) this.els.splice(this.els.indexOf(o), 1);
+    }
+  }
+  done(b: Omit<Building, 'els' | 'storeys'>): Building { this.dedupe(); return { ...b, storeys: this.storeys, els: this.els }; }
 }
 
 const rows = (n: number, name: string) => Array.from({ length: n }, (_, i) => ({ name: i === 0 ? 'Ground floor' : `${name} ${i}`, h: 0 }));
@@ -90,7 +129,7 @@ const WOOD = '#8a5a2b', SOFA = '#4a6a8a', WHITE = '#f3f1ec', STEEL = '#b9c0c6';
 function bed(d: Draft, s: number, x: number, y: number) { d.item(s, [x, y, x + 1.6, y + 2.0], 0, 0.4, WOOD); d.item(s, [x + 0.03, y + 0.03, x + 1.57, y + 1.97], 0.4, 0.58, '#e6dfd2'); d.item(s, [x + 0.1, y + 0.08, x + 0.75, y + 0.5], 0.58, 0.66, WHITE); d.item(s, [x + 0.85, y + 0.08, x + 1.5, y + 0.5], 0.58, 0.66, WHITE); d.item(s, [x - 0.45, y, x - 0.05, y + 0.4], 0, 0.5, WOOD); d.item(s, [x + 1.65, y, x + 2.05, y + 0.4], 0, 0.5, WOOD); }
 function wardrobe(d: Draft, s: number, x: number, y: number, w = 1.5) { d.item(s, [x, y, x + w, y + 0.6], 0, 2.0, '#74482a'); d.item(s, [x + w / 2 - 0.01, y - 0.02, x + w / 2 + 0.01, y], 0.2, 1.8, '#3f2a18'); }
 function bath(d: Draft, s: number, x0: number, x1: number) { d.item(s, [x0 + 0.2, 0.3, x0 + 1.9, 1.0], 0, 0.55, WHITE); d.item(s, [x0 + 0.3, 0.4, x0 + 1.8, 0.9], 0.45, 0.5, '#bcdff0'); d.item(s, [x1 - 1.0, 3.6, x1 - 0.4, 4.1], 0, 0.85, WHITE); d.item(s, [x0 + 0.3, 3.5, x0 + 0.8, 4.1], 0, 0.42, WHITE); d.item(s, [x0 + 0.3, 3.9, x0 + 0.8, 4.2], 0.42, 0.9, WHITE); }
-function lounge(d: Draft, s: number, x0: number, y1: number) { d.item(s, [x0 + 0.4, y1 - 1.2, x0 + 3.1, y1 - 0.3], 0, 0.45, SOFA); d.item(s, [x0 + 0.4, y1 - 0.5, x0 + 3.1, y1 - 0.3], 0.45, 0.95, SOFA); d.item(s, [x0 + 0.4, y1 - 3.0, x0 + 1.3, y1 - 1.4], 0, 0.45, SOFA); d.item(s, [x0 + 1.5, y1 - 2.6, x0 + 2.7, y1 - 1.8], 0, 0.4, WOOD); d.item(s, [x0 + 4.8, y1 - 0.5, x0 + 6.3, y1 - 0.25], 0, 0.5, WOOD); d.item(s, [x0 + 5.0, y1 - 0.4, x0 + 6.1, y1 - 0.3], 0.5, 1.1, '#222'); }
+function lounge(d: Draft, s: number, x0: number, y1: number) { d.item(s, [x0 + 0.4, y1 - 1.2, x0 + 2.7, y1 - 0.3], 0, 0.45, SOFA); d.item(s, [x0 + 0.4, y1 - 0.5, x0 + 2.7, y1 - 0.3], 0.45, 0.95, SOFA); d.item(s, [x0 + 0.4, y1 - 3.0, x0 + 1.3, y1 - 1.4], 0, 0.45, SOFA); d.item(s, [x0 + 1.5, y1 - 2.6, x0 + 2.7, y1 - 1.8], 0, 0.4, WOOD); d.item(s, [x0 + 4.8, y1 - 0.5, x0 + 6.3, y1 - 0.25], 0, 0.5, WOOD); d.item(s, [x0 + 5.0, y1 - 0.4, x0 + 6.1, y1 - 0.3], 0.5, 1.1, '#222'); }
 function dining(d: Draft, s: number, x: number, y: number) { d.item(s, [x, y, x + 1.8, y + 1.0], 0.72, 0.78, WOOD); d.item(s, [x + 0.7, y + 0.3, x + 1.1, y + 0.7], 0, 0.72, WOOD); for (const [cx, cy] of [[0.2, -0.45], [1.2, -0.45], [0.2, 1.05], [1.2, 1.05]]) d.item(s, [x + cx, y + cy, x + cx + 0.4, y + cy + 0.4], 0, 0.5, '#6b4a2f'); }
 function kitchen(d: Draft, s: number, x0: number, x1: number, yN: number) { d.item(s, [x0 + 0.3, yN - 0.65, x1 - 0.3, yN - 0.05], 0, 0.88, '#d9d4c7'); d.item(s, [x0 + 0.3, yN - 0.7, x1 - 0.3, yN - 0.05], 0.88, 0.92, '#4a4f55'); d.item(s, [x0 + 1.6, yN - 0.55, x0 + 2.3, yN - 0.2], 0.92, 0.95, '#222'); d.item(s, [x1 - 1.4, yN - 0.5, x1 - 0.7, yN - 0.15], 0.92, 0.96, STEEL); d.item(s, [x0 + 0.3, 4.9, x0 + 1.0, 5.6], 0, 1.8, STEEL); d.item(s, [x0 + 1.6, 5.6, x0 + 3.2, 6.4], 0, 0.9, '#d9d4c7'); }
 // Furnishes every named room of a template from its name and size, so houses never look empty.
@@ -117,7 +156,7 @@ function house(storeysN: 1 | 2): Building {
     const [south, east, north, west] = d.box(s, [0, 0, W, D]);
     d.open(s, south, 'window', 2, 1.2); d.open(s, south, 'window', 6, 1.2); d.open(s, south, 'window', 10, 1.2);
     d.open(s, north, 'window', 3, 1.5); d.open(s, north, 'window', 7, 1.5); d.open(s, east, 'window', 2.5, 1.2); d.open(s, west, 'window', 2.5, 1.2);
-    if (s === 0) { d.open(0, north, 'door', 8.5, 1.0); d.open(0, south, 'door', 11.2 - 0.0, 0.9); }
+    if (s === 0) { d.open(0, north, 'door', 8.5, 1.0); d.open(0, south, 'door', 11.3, 0.9); }
     const hall = d.part(s, [0, 4.5], [W, 4.5], undefined);
     [2, 6, 10].forEach(x => d.open(s, hall, 'door', x, 0.9));
     d.part(s, [4, 0], [4, 4.5]); d.part(s, [8, 0], [8, 4.5]);
@@ -125,7 +164,7 @@ function house(storeysN: 1 | 2): Building {
     d.zone(s, [0.2, 0.2, 3.9, 4.3], 'Bedroom 1'); d.zone(s, [4.1, 0.2, 7.9, 4.3], storeysN === 1 ? 'Bedroom 2' : 'Bathroom'); d.zone(s, [8.1, 0.2, W - 0.2, 4.3], storeysN === 1 ? 'Bathroom' : 'Bedroom 2');
     if (storeysN === 2 && s === 0) d.stair(0, [0.3, 5.0, 1.5, 8.7]);
     // furniture room by room
-    const sb = (x: number) => { bed(d, s, x + 0.7, 0.35); wardrobe(d, s, x + 1.9, 3.7, 1.6); };
+    const sb = (x: number) => { bed(d, s, x + 0.7, 0.35); wardrobe(d, s, x + 2.6, 3.7, 1.2); };
     sb(0); if (storeysN === 1) { sb(4); bath(d, s, 8.1, W - 0.2); } else { bath(d, s, 4.1, 7.9); sb(8); }
     if (s === 0) { lounge(d, s, 0.2, D - 0.2); dining(d, s, 3.9, 5.5); kitchen(d, s, 7.1, W - 0.2, D - 0.2); }
     else { bed(d, s, 3.6, 5.8); wardrobe(d, s, 0.6, D - 0.9, 1.6); d.item(s, [8.2, 7.6, 10.2, 8.4], 0.72, 0.78, WOOD); d.item(s, [8.8, 8.4, 9.3, 8.8], 0, 0.5, '#444'); }
