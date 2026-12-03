@@ -20,7 +20,8 @@ import { evalParams } from '../../lib/sketch';
 import { buildVehicle } from '../../lib/vmodel';
 import { FINISHES, finishLook, paintFor } from '../../lib/materials';
 import { newVehicleProject, VEHICLE_KINDS } from '../../lib/vproject';
-import { newPart, rebuild, sampleBracket, type FeatureStep, type HoleStep, type LoftStep, type MirrorStep, type Op, type PartDoc, type PatternStep, type SketchStep, type Step, type SweepStep, type ThreadStep } from '../../lib/parts';
+import { PRIM_LABEL, type PrimShape } from '../../lib/prims';
+import { newPart, rebuild, sampleBracket, type CombineStep, type PrimStep, type XformStep, type FeatureStep, type HoleStep, type LoftStep, type MirrorStep, type Op, type PartDoc, type PatternStep, type SketchStep, type Step, type SweepStep, type ThreadStep } from '../../lib/parts';
 import { featureEdges, toStl } from '../../lib/solid';
 import { wirePath } from '../../lib/wire';
 import WorkspaceBar from '../../components/WorkspaceBar';
@@ -30,7 +31,7 @@ import { askConfirm } from '../../components/confirm';
 
 type Tool = 'select' | 'line' | 'rect' | 'circle' | 'axis' | 'polygon';
 // Each workspace (Mechanical, Automotive) has the same six tabs; what is inside Templates differs
-const TABS = [['tpl', 'Templates'], ['edit', 'Edit'], ['file', 'File'], ['inspect', 'Analysis'], ['draw', 'Drawing'], ['opts', 'Options'], ['mods', 'Modules']] as const;
+const TABS = [['tpl', 'Templates'], ['home', 'Home'], ['solid', 'Solid'], ['edit', 'Sketch'], ['inspect', 'Analysis'], ['draw', 'Drawing'], ['opts', 'View'], ['file', 'File'], ['mods', 'Modules']] as const;
 type Tab = typeof TABS[number][0];
 type WS = 'mech' | 'auto';
 const PLANES = ['XY', 'XZ', 'YZ'] as const;
@@ -59,7 +60,7 @@ const B = ({ icon, label, go, on, testID, danger, sub, wide, thumb, img }: { ico
   </Pressable>
 );
 
-const ICON: Record<Step['type'], string> = { sketch: '✎ ', extrude: '▮ ', revolve: '◐ ', pattern: '✲ ', hole: '◎ ', loft: '◭ ', sweep: '〰 ', mirror: '⇋ ', thread: '⌇ ' };
+const ICON: Record<Step['type'], string> = { prim: '▣ ', xform: '✥ ', combine: '⊖ ', sketch: '✎ ', extrude: '▮ ', revolve: '◐ ', pattern: '✲ ', hole: '◎ ', loft: '◭ ', sweep: '〰 ', mirror: '⇋ ', thread: '⌇ ' };
 
 export default function Parts() {
   const { id, tpl, tab: tabQ, ws: wsQ } = useLocalSearchParams<{ id: string; tpl?: string; tab?: string; ws?: string }>();
@@ -176,6 +177,7 @@ export default function Parts() {
   useEffect(() => { setSel([]); setPend([]); }, [selStep]);
 
   // ----- 3D view -----
+  const [vn, setVn] = useState('SW Isometric'), [grid, setGrid] = useState(true), [ortho, setOrtho] = useState(false), [zxy, setZxy] = useState<[number, number, number] | null>(null);
   const [quat, setQuat] = useState<Q>(VIEWS.iso.q), [zoom, setZoom] = useState(1), last = useRef({ x: 0, y: 0 }), wrap = useRef<any>(null);
   useEffect(() => {
     if (tab !== 'tpl') return;
@@ -347,6 +349,29 @@ export default function Parts() {
           <View style={s.row}><Text style={s.k}>In plane</Text>{([['YZ', 'Left–right (YZ)'], ['XZ', 'Front–back (XZ)'], ['XY', 'Top–bottom (XY)']] as const).map(([p, l]) => <Chip key={p} label={l} on={step.plane === p} go={() => setStep(step.id, { plane: p })} />)}<Text style={s.k}>Offset</Text><Exp value={step.offset} width={60} onCommit={v => setStep(step.id, { offset: v })} /></View>
         </>
       )}
+      {step?.type === 'prim' && (
+        <>
+          <View style={s.row}><Text style={s.k}>Shape</Text>{(['box', 'cylinder', 'sphere', 'cone', 'wedge', 'torus'] as PrimShape[]).map(k => <Chip key={k} label={PRIM_LABEL[k]} on={step.shape === k} go={() => setStep(step.id, { shape: k, name: PRIM_LABEL[k] })} />)}</View>
+          <View style={s.row}><Text style={s.k}>{step.shape === 'box' || step.shape === 'wedge' ? 'Length, width, height' : step.shape === 'cylinder' ? 'Radius, –, height' : step.shape === 'sphere' ? 'Radius' : step.shape === 'cone' ? 'Base radius, top radius, height' : 'Ring radius, tube radius'}</Text></View>
+          <View style={s.row}><Exp value={step.a} width={64} onCommit={v => setStep(step.id, { a: v })} /><Exp value={step.b} width={64} onCommit={v => setStep(step.id, { b: v })} /><Exp value={step.c} width={64} onCommit={v => setStep(step.id, { c: v })} /></View>
+          <View style={s.row}><Text style={s.k}>At x y z</Text><Exp value={step.x} width={56} onCommit={v => setStep(step.id, { x: v })} /><Exp value={step.y} width={56} onCommit={v => setStep(step.id, { y: v })} /><Exp value={step.z} width={56} onCommit={v => setStep(step.id, { z: v })} /></View>
+          <View style={s.row}><Text style={s.k}>Operation</Text>{(['new', 'join', 'cut'] as Op[]).map(o => <Chip key={o} label={o === 'new' ? 'New solid' : o === 'join' ? 'Join' : 'Cut'} on={step.op === o} go={() => setStep(step.id, { op: o })} />)}</View>
+        </>
+      )}
+      {step?.type === 'xform' && (
+        <>
+          <View style={s.row}>{(['move', 'rotate', 'copy'] as const).map(m => <Chip key={m} label={m === 'move' ? 'Move' : m === 'rotate' ? 'Rotate' : 'Copy'} on={step.mode === m} go={() => setStep(step.id, { mode: m, name: m === 'move' ? 'Move' : m === 'rotate' ? 'Rotate' : 'Copy' })} />)}</View>
+          {step.mode !== 'rotate' ? <View style={s.row}><Text style={s.k}>Distance x y z</Text><Exp value={step.dx} width={56} onCommit={v => setStep(step.id, { dx: v })} /><Exp value={step.dy} width={56} onCommit={v => setStep(step.id, { dy: v })} /><Exp value={step.dz} width={56} onCommit={v => setStep(step.id, { dz: v })} /></View>
+            : <>
+              <View style={s.row}><Text style={s.k}>Angle °</Text><Exp value={step.angle} width={64} onCommit={v => setStep(step.id, { angle: v })} />{(['x', 'y', 'z'] as const).map(a => <Chip key={a} label={a} on={step.axis === a} go={() => setStep(step.id, { axis: a })} />)}</View>
+              <View style={s.row}><Text style={s.k}>About point</Text><Exp value={step.cx} width={56} onCommit={v => setStep(step.id, { cx: v })} /><Exp value={step.cy} width={56} onCommit={v => setStep(step.id, { cy: v })} /><Exp value={step.cz} width={56} onCommit={v => setStep(step.id, { cz: v })} /></View>
+            </>}
+          <Text style={s.k}>Acts on the most recent solid before this step.</Text>
+        </>
+      )}
+      {step?.type === 'combine' && (
+        <View style={s.row}>{(['union', 'subtract', 'intersect'] as const).map(m => <Chip key={m} label={m === 'union' ? 'Union' : m === 'subtract' ? 'Subtract' : 'Intersect'} on={step.mode === m} go={() => setStep(step.id, { mode: m, name: m === 'union' ? 'Union' : m === 'subtract' ? 'Subtract' : 'Intersect' })} />)}<Text style={s.k}>The first solid is the base; the others are taken from it.</Text></View>
+      )}
       {step?.type === 'sketch' && (
         <>
           <View style={s.row}><Text style={s.k}>Plane</Text>{PLANES.map(p => <Chip key={p} label={p} on={step.plane === p} go={() => setStep(step.id, { plane: p })} />)}</View>
@@ -404,7 +429,9 @@ export default function Parts() {
   const Viewport = (
     <View ref={wrap} testID="viewport3d" style={s.canvas} {...pan.panHandlers}>
       {R.mesh.f.length ? (showWire && !wire && vpaint ? <Image source={{ uri: vpaint }} style={{ width: '100%', height: '100%', transform: [{ scale: zoom }] }} resizeMode="contain" /> : showWire ? <Svg width="100%" height="100%" viewBox="0 0 700 460" preserveAspectRatio="xMidYMid meet"><SvgG transform={`translate(350 230) scale(${zoom}) translate(-350 -230)`}><Path d={wireD} stroke="#146c43" strokeWidth={1.2} fill="none" /></SvgG></Svg> : <PartScene mesh={R.mesh} quat={quat} zoom={zoom} name={doc.name} density={doc.density} vehicle={doc.kind === 'vehicle'} vspec={doc.vspec} params={R.values} finish={doc.finish} />) : <Text style={[s.k, { padding: 20 }]}>Nothing to show yet. Sketch a closed shape on a plane and extrude it.</Text>}
-      <View style={s.vbtns}>{Object.entries(VIEWS).filter(([k]) => ['iso', 'front', 'right', 'top'].includes(k)).map(([k, v]) => <Chip key={k} label={v.label} go={() => setQuat(v.q)} />)}<Chip label="Turn 15° ↻" go={() => setQuat(q => turn(q, 'y', Math.PI / 12))} />{glOk && <Chip label={wire ? 'Solid view' : 'Wire view'} go={() => setWire(w => !w)} />}</View>
+      <Text style={s.vtag}>[−][{vn}][{showWire ? 'Wireframe' : 'Shaded with edges'}]</Text>
+      <View style={s.vcube}>{([['top', 'Top', 'TOP'], ['front', 'Front', 'FRONT'], ['right', 'Right', 'RIGHT'], ['iso', 'SW Isometric', 'ISO']] as const).map(([k, l, t]) => <Pressable key={k} onPress={() => look(k, l)} style={[s.vcf, vn === l && { backgroundColor: '#146c43' }]}><Text style={[s.vcfT, vn === l && { color: '#fff' }]}>{t}</Text></Pressable>)}</View>
+      <View style={s.vbtns}>{Object.entries(VIEWS).filter(([k]) => ['iso', 'front', 'right', 'top'].includes(k)).map(([k, v]) => <Chip key={k} label={v.label} go={() => { setQuat(v.q); setVn(k === 'iso' ? 'SW Isometric' : v.label); }} />)}<Chip label="Turn 15° ↻" go={() => setQuat(q => turn(q, 'y', Math.PI / 12))} />{glOk && <Chip label={wire ? 'Solid view' : 'Wire view'} go={() => setWire(w => !w)} />}</View>
     </View>
   );
 
@@ -434,7 +461,7 @@ export default function Parts() {
   const dimPts = (c: 'dx' | 'dy') => (pts.length === 2 && dimv ? addCon({ t: c, a: pts[0].id, b: pts[1].id, v: dimv }) : setMsg('Select two points and type the distance first.'));
   const doChamfer = () => { if (pts.length !== 1) { setMsg('Select one corner point where two lines meet.'); return; } const r = chamferCorner(sk!, pts[0].id, parseFloat(opt.chamfer)); if (!r) { setMsg('That point is not a corner of exactly two lines, or the cut is longer than a line.'); return; } edit(() => r); setSel([]); };
   const doBolt = () => { edit(s2 => boltCircle(s2, [0, 0], parseFloat(opt.pcd) || 100, parseInt(opt.bn) || 4, parseFloat(opt.bd) || 10)); setMsg('Bolt circle drawn about the sketch origin. Select a circle to dimension or move it.'); };
-  const isSolid = (x: Step) => x.type !== 'sketch' && x.type !== 'pattern';
+  const isSolid = (x: Step) => x.type !== 'sketch' && x.type !== 'pattern' && x.type !== 'xform' && x.type !== 'combine';
   const featureId = () => (step && isSolid(step) ? step.id : [...doc.steps].reverse().find(isSolid)?.id);
   const addStep = (st: Step, name: string) => { commit(d => ({ ...d, upTo: undefined, steps: [...d.steps, st] })); setSelStep(st.id); setView('3d'); setMsg(name); };
   const addHole = (kind: 'simple' | 'cbore' | 'csink') => {
@@ -454,6 +481,57 @@ export default function Parts() {
     const pid = uid('f');
     commit(d => ({ ...d, upTo: undefined, steps: [...d.steps, { id: pid, type: 'pattern', name: mode === 'linear' ? 'Linear pattern' : 'Circular pattern', of: f, mode, count: mode === 'linear' ? '3' : '4', dx: '20', dy: '0', dz: '0', axis: 'z', angle: '360', cx: '0', cy: '0', cz: '0' } as PatternStep] })); setSelStep(pid); setView('3d');
   };
+  // ----- 3D modelling from scratch: primitives, move/rotate/copy, arrays, union/subtract/intersect, and a command line -----
+  const [pz, setPz] = useState({ x: '0', y: '0', z: '0', a: '40', b: '40', c: '40' }), setP = (k: keyof typeof pz) => (v: string) => setPz(o => ({ ...o, [k]: v }));
+  const [xf, setXf] = useState({ dx: '50', dy: '0', dz: '0', angle: '45', axis: 'z' as 'x' | 'y' | 'z', n: '4' }), setX = (k: keyof typeof xf) => (v: string) => setXf(o => ({ ...o, [k]: v }));
+  const [cmd, setCmd] = useState(''), [log, setLog] = useState<string[]>(['Type a command (BOX, CYLINDER, SPHERE, CONE, MOVE, ROTATE, COPY, ARRAYPOLAR, ARRAYRECT, MIRROR, UNION, SUBTRACT, INTERSECT, VIEW, UNDO) or HELP.']);
+  const say = (t: string) => setLog(l => [...l.slice(-30), t]);
+  const addPrim = (shape: PrimShape, nums?: number[], at?: number[]) => {
+    const dflt: Record<PrimShape, [string, string, string]> = { box: [pz.a, pz.b, pz.c], cylinder: [pz.a, '0', pz.c], sphere: [pz.a, '0', '0'], cone: [pz.a, '0', pz.c], wedge: [pz.a, pz.b, pz.c], torus: [pz.a, String(Math.max(1, parseFloat(pz.a) / 4 || 5)), '0'] };
+    const v = dflt[shape].map(String), n = nums && nums.length ? nums.map(String) : null;
+    let a = v[0], b = v[1], c = v[2];
+    if (n) { if (shape === 'box' || shape === 'wedge') { a = n[0]; b = n[1] ?? n[0]; c = n[2] ?? n[0]; } else if (shape === 'cylinder') { a = n[0]; c = n[1] ?? n[0]; } else if (shape === 'sphere') a = n[0]; else if (shape === 'cone') { a = n[0]; b = n.length > 2 ? n[1] : '0'; c = n[n.length - 1]; } else { a = n[0]; b = n[1] ?? String(parseFloat(n[0]) / 4); } }
+    const sid = uid('f'), has = doc.steps.some(x => isSolid(x) && !(x as any).off);
+    // a new solid is a separate body so it can be copied, arrayed and then subtracted, as in AutoCAD
+    addStep({ id: sid, type: 'prim', name: PRIM_LABEL[shape], shape, x: String(at?.[0] ?? pz.x), y: String(at?.[1] ?? pz.y), z: String(at?.[2] ?? pz.z), a, b, c, op: 'new' } as PrimStep, `${PRIM_LABEL[shape]} added${has ? ' as a separate solid' : ''}. Change its size and position in Properties.`);
+  };
+  const addXform = (mode: 'move' | 'rotate' | 'copy', over: Partial<XformStep> = {}) => {
+    if (!doc.steps.some(x => isSolid(x) && !(x as any).off)) { setMsg('Make a solid first.'); return; }
+    addStep({ id: uid('f'), type: 'xform', name: mode === 'move' ? 'Move' : mode === 'rotate' ? 'Rotate' : 'Copy', mode, dx: xf.dx, dy: xf.dy, dz: xf.dz, axis: xf.axis, angle: xf.angle, cx: '0', cy: '0', cz: '0', ...over } as XformStep, `${mode === 'move' ? 'Moved' : mode === 'rotate' ? 'Rotated' : 'Copied'} the last solid. Edit the numbers in Properties.`);
+  };
+  const addCombine = (mode: 'union' | 'subtract' | 'intersect') => {
+    addStep({ id: uid('f'), type: 'combine', name: mode === 'union' ? 'Union' : mode === 'subtract' ? 'Subtract' : 'Intersect', mode } as CombineStep, mode === 'subtract' ? 'Subtracted the other solids from the first one.' : mode === 'union' ? 'United all solids into one.' : 'Kept only what the solids share.');
+  };
+  const arrayOf = (mode: 'linear' | 'circular', n: number, angle = 360) => {
+    const f = featureId(); if (!f) { setMsg('Make a solid first, then array it.'); return; }
+    const pid = uid('f');
+    commit(d => ({ ...d, upTo: undefined, steps: [...d.steps, { id: pid, type: 'pattern', name: mode === 'linear' ? 'Rectangular array' : 'Polar array', of: f, mode, count: String(n), dx: xf.dx, dy: xf.dy, dz: xf.dz, axis: xf.axis, angle: String(angle), cx: '0', cy: '0', cz: '0' } as PatternStep] })); setSelStep(pid); setView('3d'); setMsg(`${mode === 'linear' ? 'Rectangular' : 'Polar'} array of ${n}. Edit spacing or centre in Properties.`);
+  };
+  const look = (n: string, label: string) => { const v = (VIEWS as any)[n]; if (v) { setQuat(v.q); setVn(label); } return !!v; };
+  const runCmd = (raw: string) => {
+    const t = raw.trim(); if (!t) return; say(`Command: ${t}`);
+    const [c0, ...rest] = t.split(/[\s,]+/), c = c0.toLowerCase(), nums = rest.map(Number).filter(n => Number.isFinite(n));
+    const prim: Record<string, PrimShape> = { box: 'box', cylinder: 'cylinder', cyl: 'cylinder', sphere: 'sphere', cone: 'cone', wedge: 'wedge', torus: 'torus' };
+    if (prim[c]) { addPrim(prim[c], nums); say(`${PRIM_LABEL[prim[c]]} created.`); }
+    else if (c === 'move' || c === 'm') { addXform('move', nums.length ? { dx: String(nums[0] ?? 0), dy: String(nums[1] ?? 0), dz: String(nums[2] ?? 0) } : {}); say('Moved.'); }
+    else if (c === 'copy' || c === 'co') { addXform('copy', nums.length ? { dx: String(nums[0] ?? 0), dy: String(nums[1] ?? 0), dz: String(nums[2] ?? 0) } : {}); say('Copied.'); }
+    else if (c === 'rotate' || c === 'ro') { const ax = (rest.find(w => /^[xyz]$/i.test(w)) ?? xf.axis).toLowerCase() as 'x' | 'y' | 'z'; addXform('rotate', { angle: String(nums[0] ?? xf.angle), axis: ax }); say('Rotated.'); }
+    else if (c === 'arraypolar' || c === 'ap') { arrayOf('circular', Math.round(nums[0] ?? parseFloat(xf.n)) || 4, nums[1] ?? 360); say('Polar array made.'); }
+    else if (c === 'arrayrect' || c === 'array' || c === 'ar') { if (nums.length >= 2) { setXf(o => ({ ...o, dx: String(nums[1]), dy: String(nums[2] ?? 0), dz: String(nums[3] ?? 0) })); xf.dx = String(nums[1]); xf.dy = String(nums[2] ?? 0); xf.dz = String(nums[3] ?? 0); } arrayOf('linear', Math.round(nums[0] ?? parseFloat(xf.n)) || 3); say('Rectangular array made.'); }
+    else if (c === 'mirror' || c === 'mi') { addMirror(); say('Mirrored.'); }
+    else if (c === 'union' || c === 'uni') addCombine('union');
+    else if (c === 'subtract' || c === 'su') addCombine('subtract');
+    else if (c === 'intersect' || c === 'in') addCombine('intersect');
+    else if (c === 'extrude' || c === 'ext') { addFeature('extrude'); if (nums[0]) { const f = [...doc.steps].reverse().find(x => x.type === 'extrude'); void f; } say('Extruded the last sketch.'); }
+    else if (c === 'revolve' || c === 'rev') { addFeature('revolve'); say('Revolved the last sketch.'); }
+    else if (c === 'loft') addLoft(); else if (c === 'sweep') addSweep();
+    else if (c === 'undo' || c === 'u') undo(); else if (c === 'redo') redo();
+    else if (c === 'view' || c === 'v') { const w = (rest[0] ?? 'iso').toLowerCase(); const m: Record<string, [string, string]> = { front: ['front', 'Front'], top: ['top', 'Top'], right: ['right', 'Right'], left: ['left', 'Left'], back: ['back', 'Back'], iso: ['iso', 'SW Isometric'] }; if (!m[w] || !look(m[w][0], m[w][1])) say('Views: front, top, right, left, back, iso.'); }
+    else if (c === 'wire' || c === 'wireframe') { setWire(true); say('Wireframe.'); } else if (c === 'shaded' || c === 'shade') { setWire(false); say('Shaded with edges.'); }
+    else if (c === 'zoom' || c === 'z') { setZoom(1); setQuat(VIEWS.iso.q); setVn('SW Isometric'); say('Zoom extents.'); }
+    else if (c === 'help' || c === '?') say('BOX l w h · CYLINDER r h · SPHERE r · CONE r1 r2 h · WEDGE l w h · TORUS R r · MOVE dx dy dz · COPY dx dy dz · ROTATE deg [x|y|z] · ARRAYPOLAR n [angle] · ARRAYRECT n dx dy dz · MIRROR · UNION · SUBTRACT · INTERSECT · EXTRUDE · REVOLVE · VIEW front|top|right|iso · WIRE · SHADED · UNDO · REDO');
+    else say(`Unknown command "${c0}". Type HELP.`);
+  };
   const finishSketch = () => { setView('3d'); setTool('select'); };
   const tplDone = useRef('');
   useEffect(() => {
@@ -463,10 +541,12 @@ export default function Parts() {
     if (x) { newDoc(x.make()); setWs(x.group === 'mechanical' ? 'mech' : 'auto'); setTab('tpl'); setMsg(`${x.label} opened. Change its parameters on the left or any step in the timeline.`); }
     else if (tabQ === 'mech' || tabQ === 'auto' || tabQ === 'veh' || tabQ === 'brand') { setWs(tabQ === 'mech' ? 'mech' : 'auto'); setTab('tpl'); }
   }, [ready, tpl, tabQ]);
-  const fromTemplate = (mk: () => PartDoc) => { newDoc(mk()); setTab('edit'); setMsg('Template opened as a new part. Change its parameters on the left, or any step in the timeline.'); };
+  const fromTemplate = (mk: () => PartDoc) => { newDoc(mk()); setTab('home'); setMsg('Template opened as a new part. Change its parameters on the left, or any step in the timeline.'); };
   const TAB_HINT: Record<Tab, string> = {
     draw: 'An engineering drawing sheet made from the part: three views, a hatched half section, an isometric view, sizes, callouts and a title block. Download it as SVG or print it.',
     tpl: ws === 'mech' ? 'Ready-made parametric machine parts. Each opens as a new part: change the parameters (left) to resize it, or open any step to see how it was built.' : 'Complete vehicles, brand models, vehicle parts and components. Open one, then change its parameters and the whole thing rebuilds. Brand models use the maker\'s published dimensions and kerb weight with a generic body style, not the maker\'s own design.',
+    home: 'Build from scratch: add a Box, Cylinder, Sphere or Cone, copy it, arrange copies with an Array, then Subtract them from the first solid. Or type commands in the command line under the view.',
+    solid: 'Extrude, revolve, loft and sweep sketches, drill holes, repeat features and set whether each one joins, cuts or is a new body.',
     edit: '1 New sketch on a plane. 2 Draw a closed shape and constrain it. 3 Extrude or revolve it into a solid (join, cut or new body). 4 Repeat features with patterns.',
     file: 'Parts are kept on this device. Export STL for printing or CAM; save a part file to share or back up, and paste one back to open it. Sign out is here too.',
     inspect: 'Volume, mass, size and centre of mass update as you edit. Use the view buttons to look at the part from any side.',
@@ -503,14 +583,44 @@ export default function Parts() {
             <View style={s.fld}><Text style={s.fl}>Snap</Text>{[1, 5, 10].map(n => <Chip key={n} label={`${n}`} on={snap === n} go={() => setSnap(n)} />)}</View>
           </Grp>
         </>}
-        {tab === 'edit' && <>
+        {tab === 'home' && <>
+          <Grp title="Modeling">
+            {(['box', 'cylinder', 'sphere', 'cone', 'wedge', 'torus'] as PrimShape[]).map(k => <B key={k} testID={`prim-${k}`} icon={{ box: '▣', cylinder: '⬭', sphere: '●', cone: '▲', wedge: '◢', torus: '◎' }[k]} label={PRIM_LABEL[k]} go={() => addPrim(k)} />)}
+            <View style={{ gap: 3 }}>
+              <View style={s.fld}><Text style={s.fl}>Size</Text><Exp value={pz.a} width={46} onCommit={setP('a')} /><Exp value={pz.b} width={46} onCommit={setP('b')} /><Exp value={pz.c} width={46} onCommit={setP('c')} /></View>
+              <View style={s.fld}><Text style={s.fl}>At</Text><Exp value={pz.x} width={46} onCommit={setP('x')} /><Exp value={pz.y} width={46} onCommit={setP('y')} /><Exp value={pz.z} width={46} onCommit={setP('z')} /></View>
+            </View>
+            <B testID="home-extrude" icon="▮" label="Extrude" go={() => addFeature('extrude')} /><B icon="◐" label="Revolve" go={() => addFeature('revolve')} /><B icon="◭" label="Loft" go={addLoft} /><B icon="〰" label="Sweep" go={addSweep} />
+          </Grp>
+          <Grp title="Draw">
+            {PLANES.map(p => <B key={p} icon="✎" label={`Sketch ${p}`} go={() => { addSketch(p); setTab('edit'); }} />)}
+            <B icon="∕" label="Line" go={() => { addSketch('XY'); setTab('edit'); setTool('line'); }} /><B icon="▭" label="Rectangle" go={() => { addSketch('XY'); setTab('edit'); setTool('rect'); }} /><B icon="◯" label="Circle" go={() => { addSketch('XY'); setTab('edit'); setTool('circle'); }} />
+          </Grp>
+          <Grp title="Modify">
+            <View style={{ gap: 3 }}>
+              <View style={s.fld}><Text style={s.fl}>Move X Y Z</Text><Exp value={xf.dx} width={46} onCommit={setX('dx')} /><Exp value={xf.dy} width={46} onCommit={setX('dy')} /><Exp value={xf.dz} width={46} onCommit={setX('dz')} /></View>
+              <View style={s.fld}><Text style={s.fl}>Rotate °</Text><Exp value={xf.angle} width={46} onCommit={setX('angle')} />{(['x', 'y', 'z'] as const).map(a => <Chip key={a} label={a} on={xf.axis === a} go={() => setXf(o => ({ ...o, axis: a }))} />)}</View>
+            </View>
+            <B testID="mod-move" icon="✥" label="Move" go={() => addXform('move')} /><B testID="mod-rotate" icon="⟳" label="Rotate" go={() => addXform('rotate')} /><B testID="mod-copy" icon="⧉" label="Copy" go={() => addXform('copy')} /><B icon="⇋" label="Mirror" go={addMirror} />
+            <View style={s.fld}><Text style={s.fl}>Items</Text><Exp value={xf.n} width={44} onCommit={setX('n')} /></View>
+            <B testID="mod-arrayrect" icon="⋮⋮" label="Array" sub="Rectangular" go={() => arrayOf('linear', parseInt(xf.n) || 3)} /><B testID="mod-arraypolar" icon="✲" label="Array" sub="Polar" go={() => arrayOf('circular', parseInt(xf.n) || 4)} />
+            <B icon="↶" label="Undo" go={undo} /><B icon="↷" label="Redo" go={redo} />
+          </Grp>
+          <Grp title="Solid Editing"><B testID="se-union" icon="∪" label="Union" go={() => addCombine('union')} /><B testID="se-subtract" icon="−" label="Subtract" sub="First minus the rest" go={() => addCombine('subtract')} /><B testID="se-intersect" icon="∩" label="Intersect" go={() => addCombine('intersect')} /><B icon="○" label="Hole" go={() => addHole('simple')} /></Grp>
+          <Grp title="Section"><B icon="◧" label="Section Plane" sub="Half-section on the drawing sheet" go={() => setTab('draw')} /></Grp>
+          <Grp title="Coordinates and view">
+            {([['iso', 'SW Isometric', 'Iso'], ['front', 'Front', 'Front'], ['top', 'Top', 'Top'], ['right', 'Right', 'Right']] as const).map(([k, l, t]) => <B key={k} icon="⬚" label={t} on={vn === l} go={() => look(k, l)} />)}
+            <B icon="◩" label={wire ? 'Shaded' : 'Wireframe'} on={wire} go={() => setWire(w => !w)} />
+          </Grp>
+        </>}
+        {tab === 'solid' && <>
           <Grp title="Create"><B testID="add-extrude" icon="▮" label="Extrude" sub="Push a sketch into a solid" go={() => addFeature('extrude')} /><B testID="add-revolve" icon="◐" label="Revolve" sub="Turn a sketch about its axis" go={() => addFeature('revolve')} /><B testID="add-loft" icon="◭" label="Loft" sub="Blend two sketches" go={addLoft} /><B testID="add-sweep" icon="〰" label="Sweep" sub="Bar or tube along a path" go={addSweep} /><B testID="add-thread" icon="⌇" label="Thread" sub="Helical ridge or groove" go={addThread} /><B testID="add-mirror" icon="⇋" label="Mirror" sub="Reflect a feature" go={addMirror} /></Grp>
           <Grp title="Hole wizard"><B testID="add-hole" icon="○" label="Simple hole" sub="Drill at circle centres" go={() => addHole('simple')} /><B testID="add-cbore" icon="◎" label="Counterbore" sub="Socket-head seat" go={() => addHole('cbore')} /><B testID="add-csink" icon="◉" label="Countersink" sub="Flat-head seat" go={() => addHole('csink')} /></Grp>
           <Grp title="Pattern"><B testID="add-linear" icon="⋮⋮" label="Linear" sub="Copies along a line" go={() => addPattern('linear')} /><B testID="add-circular" icon="✲" label="Circular" sub="Copies around an axis" go={() => addPattern('circular')} /></Grp>
           {step && (step.type === 'extrude' || step.type === 'revolve' || step.type === 'loft' || step.type === 'sweep') && <Grp title={`Operation: ${step.name}`}>{(['new', 'join', 'cut'] as Op[]).map(o => <B key={o} testID={`op-${o}`} icon={o === 'new' ? '＋' : o === 'join' ? '∪' : '−'} label={o === 'new' ? 'New body' : o === 'join' ? 'Join' : 'Cut'} on={step.op === o} go={() => setStep(step.id, { op: o })} />)}</Grp>}
           <Grp title="History"><B testID="undo" icon="↶" label="Undo" sub="Ctrl+Z" go={undo} /><B testID="redo" icon="↷" label="Redo" sub="Ctrl+Y" go={redo} /><B icon="◀" label="Roll back" go={() => roll(Math.max(0, shown - 1))} /><B icon="▶" label="Roll forward" go={() => roll(shown + 1 >= doc.steps.length ? undefined : shown + 1)} /></Grp>
         </>}
-        {tab === 'tpl' && <Grp title="Empty canvas"><B testID="blank-part" icon="▢" label="Empty design" sub="Nothing in it, start from zero" go={() => { newDoc(newPart(`Design ${parts.length + 1}`)); setView('3d' as any); setTab('edit'); setMsg('Empty design. Add a sketch, then extrude or revolve it. Undo (Ctrl+Z) reverses any step.'); }} /><B testID="blank-sketch" icon="✎" label="Blank sketch" sub="Empty drawing sheet, ready to draw" go={() => { const sid = uid('s'), d = newPart(`Design ${parts.length + 1}`); d.steps = [{ id: sid, type: 'sketch', name: 'Sketch 1 (XY)', plane: 'XY', offset: '0', sk: emptySketch() }]; newDoc(d); setSelStep(sid); setView('sketch'); setTool('line'); setTab('edit'); setMsg('Blank sketch. Pick Line, Rectangle or Circle and draw; undo reverses the last change.'); }} /></Grp>}
+        {tab === 'tpl' && <Grp title="Empty canvas"><B testID="blank-part" icon="▢" label="Empty design" sub="Nothing in it, start from zero" go={() => { newDoc(newPart(`Design ${parts.length + 1}`)); setView('3d' as any); setTab('home'); setMsg('Empty design. Add a sketch, then extrude or revolve it. Undo (Ctrl+Z) reverses any step.'); }} /><B testID="blank-sketch" icon="✎" label="Blank sketch" sub="Empty drawing sheet, ready to draw" go={() => { const sid = uid('s'), d = newPart(`Design ${parts.length + 1}`); d.steps = [{ id: sid, type: 'sketch', name: 'Sketch 1 (XY)', plane: 'XY', offset: '0', sk: emptySketch() }]; newDoc(d); setSelStep(sid); setView('sketch'); setTool('line'); setTab('edit'); setMsg('Blank sketch. Pick Line, Rectangle or Circle and draw; undo reverses the last change.'); }} /></Grp>}
         {tab === 'tpl' && ws === 'mech' && <Grp title="Standard machine parts">{TEMPLATES.filter(x => x.group === 'mechanical' && !x.brand).map(x => <B key={x.key} testID={`tpl-${x.key}`} icon="⚙" label={x.label} sub={x.blurb} thumb={THUMBS.get(x.key)} img={IMGS.get(x.key)} go={() => fromTemplate(x.make)} wide />)}<B testID="tpl-bracket" icon="∟" label="L bracket" sub="Bent bracket with a bolt hole" thumb={THUMBS.get('bracket')} img={IMGS.get('bracket')} go={() => fromTemplate(sampleBracket)} wide /></Grp>}
         {tab === 'tpl' && ws === 'mech' && ['Brackets & housings', 'Plates & blocks', 'Turned parts & discs', 'Pipes, hoses & gears'].map(c => <Grp key={c} title={`${c} (${TEMPLATES.filter(x => x.group === 'mechanical' && x.brand === c).length})`}>{TEMPLATES.filter(x => x.group === 'mechanical' && x.brand === c).map(x => <B key={x.key} testID={`tpl-${x.key}`} icon="⚙" label={x.label} sub={x.blurb} img={IMGS.get(x.key)} thumb={THUMBS.get(x.key)} go={() => fromTemplate(x.make)} wide />)}</Grp>)}
         {tab === 'tpl' && ws === 'auto' && <Grp title="New vehicle project"><View style={{ gap: 6, width: 250 }}>
@@ -562,6 +672,25 @@ export default function Parts() {
   );
 
   useEffect(() => { if (wsQ === 'mech' || wsQ === 'auto') { setWs(wsQ); setTab('tpl'); } }, [wsQ]);
+  const CmdLine = (
+    <View style={s.cmd} testID="cmdline">
+      <ScrollView style={{ maxHeight: 70 }} ref={r => { r?.scrollToEnd?.({ animated: false }); }}>{log.slice(-8).map((l, i) => <Text key={i} style={s.cmdLog}>{l}</Text>)}</ScrollView>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text style={s.cmdP}>▸ Type a command</Text>
+        <TextInput testID="cmd-input" value={cmd} onChangeText={setCmd} onSubmitEditing={() => { runCmd(cmd); setCmd(''); }} placeholder="e.g. cylinder 10 40" placeholderTextColor="#8aa" style={s.cmdIn} autoCapitalize="none" autoCorrect={false} blurOnSubmit={false} />
+      </View>
+    </View>
+  );
+  const StatusBar = (
+    <View style={s.status}>
+      <Text style={s.stT}>{(cur ? `${r1(cur[0])}, ${r1(cur[1])}, 0` : zxy ? zxy.join(', ') : '0, 0, 0')}</Text>
+      <Text style={[s.stT, s.stOn]}>MODEL</Text>
+      <Pressable onPress={() => setGrid(g => !g)}><Text style={[s.stT, grid && s.stOn]}>GRID</Text></Pressable>
+      <Pressable onPress={() => setSnap(n => (n === 1 ? 5 : n === 5 ? 10 : 1))}><Text style={[s.stT, s.stOn]}>SNAP {snap}</Text></Pressable>
+      <Pressable onPress={() => setOrtho(o => !o)}><Text style={[s.stT, ortho && s.stOn]}>ORTHO</Text></Pressable>
+      <Text style={s.stT}>{doc.steps.length} steps · {R.bodies.length} solid{R.bodies.length === 1 ? '' : 's'}</Text>
+    </View>
+  );
   const Head = (
     <View style={s.head}>
       <WorkspaceBar current={ws} />
@@ -585,16 +714,26 @@ export default function Parts() {
       {wide ? (
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
           <View style={{ width: 280, gap: 10 }}>{Timeline}{Params}</View>
-          <View style={{ flex: 1 }}>{Center}</View>
+          <View style={{ flex: 1 }}>{Center}{CmdLine}{StatusBar}</View>
           <View style={{ width: 290, gap: 10 }}>{Props}{Stats}</View>
         </View>
-      ) : <View style={{ gap: 10 }}>{Center}{Timeline}{Props}{Stats}{Params}</View>}
+      ) : <View style={{ gap: 10 }}>{Center}{CmdLine}{StatusBar}{Timeline}{Props}{Stats}{Params}</View>}
       <Text style={s.k}>Parts are kept in this browser or device. Use Save part file and Export STL to keep or share them. Modelled in millimetres. Joins and cuts use a mesh boolean, so curved faces are faceted.</Text>
     </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
+  vtag: { position: 'absolute', left: 10, top: 8, fontSize: 12, color: '#33413a', fontWeight: '600' },
+  vcube: { position: 'absolute', right: 10, top: 8, width: 92, flexDirection: 'row', flexWrap: 'wrap', gap: 3 },
+  vcf: { width: 44, paddingVertical: 5, borderRadius: 4, borderWidth: 1, borderColor: '#9db8aa', backgroundColor: '#eef5f0', alignItems: 'center' },
+  vcfT: { fontSize: 9, fontWeight: '800', color: '#0a2e1f' },
+  cmd: { backgroundColor: '#1f2a24', borderRadius: 8, padding: 8, gap: 6 },
+  cmdLog: { color: '#bfe3cf', fontSize: 12, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
+  cmdP: { color: '#7fd1a0', fontSize: 12, fontWeight: '700' },
+  cmdIn: { flex: 1, color: '#fff', fontSize: 14, paddingVertical: 4, paddingHorizontal: 6, borderWidth: 1, borderColor: '#3a4a41', borderRadius: 4 },
+  status: { flexDirection: 'row', gap: 14, flexWrap: 'wrap', backgroundColor: '#e6f0ea', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 5 },
+  stT: { fontSize: 11, fontWeight: '700', color: '#6b8576' }, stOn: { color: '#146c43' },
   ribbon: { backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#dde7e0', overflow: 'hidden' },
   tabs: { flexDirection: 'row', backgroundColor: '#e6f0ea', paddingHorizontal: 6, paddingTop: 6, gap: 2 },
   tab: { paddingHorizontal: 14, paddingVertical: 7, borderTopLeftRadius: 8, borderTopRightRadius: 8 },
