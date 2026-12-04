@@ -16,17 +16,18 @@ class Dxf {
   private out: string[] = [];
   used = new Set<string>();
   n = 0;
+  ox = 0; oy = 0;   // shift applied to everything drawn next (used to lay storeys out side by side)
   private g(code: number, v: string | number) { this.out.push(String(code), String(v)); }
   private head(type: string, layer: string) { this.used.add(layer); this.n++; this.g(0, type); this.g(8, layer); }
-  line(a: Pt, b: Pt, layer: string) { this.head('LINE', layer); this.g(10, mm(a[0])); this.g(20, mm(-a[1])); this.g(30, 0); this.g(11, mm(b[0])); this.g(21, mm(-b[1])); this.g(31, 0); }
+  line(a: Pt, b: Pt, layer: string) { this.head('LINE', layer); this.g(10, mm(a[0] + this.ox)); this.g(20, mm(-(a[1] + this.oy))); this.g(30, 0); this.g(11, mm(b[0] + this.ox)); this.g(21, mm(-(b[1] + this.oy))); this.g(31, 0); }
   poly(pts: Pt[], layer: string, closed = true) {
     this.head('POLYLINE', layer); this.g(66, 1); this.g(70, closed ? 1 : 0);
-    for (const p of pts) { this.g(0, 'VERTEX'); this.g(8, layer); this.g(10, mm(p[0])); this.g(20, mm(-p[1])); this.g(30, 0); }
+    for (const p of pts) { this.g(0, 'VERTEX'); this.g(8, layer); this.g(10, mm(p[0] + this.ox)); this.g(20, mm(-(p[1] + this.oy))); this.g(30, 0); }
     this.g(0, 'SEQEND'); this.g(8, layer);
   }
-  circle(c: Pt, r: number, layer: string) { this.head('CIRCLE', layer); this.g(10, mm(c[0])); this.g(20, mm(-c[1])); this.g(30, 0); this.g(40, mm(r)); }
-  arc(c: Pt, r: number, a0: number, a1: number, layer: string) { this.head('ARC', layer); this.g(10, mm(c[0])); this.g(20, mm(-c[1])); this.g(30, 0); this.g(40, mm(r)); this.g(50, Math.round(a0 * 1e4) / 1e4); this.g(51, Math.round(a1 * 1e4) / 1e4); }
-  text(p: Pt, h: number, s: string, layer: string, rot = 0) { this.head('TEXT', layer); this.g(10, mm(p[0])); this.g(20, mm(-p[1])); this.g(30, 0); this.g(40, mm(h)); this.g(1, s.replace(/[\r\n]+/g, ' ')); if (rot) this.g(50, Math.round(rot * 1e4) / 1e4); }
+  circle(c: Pt, r: number, layer: string) { this.head('CIRCLE', layer); this.g(10, mm(c[0] + this.ox)); this.g(20, mm(-(c[1] + this.oy))); this.g(30, 0); this.g(40, mm(r)); }
+  arc(c: Pt, r: number, a0: number, a1: number, layer: string) { this.head('ARC', layer); this.g(10, mm(c[0] + this.ox)); this.g(20, mm(-(c[1] + this.oy))); this.g(30, 0); this.g(40, mm(r)); this.g(50, Math.round(a0 * 1e4) / 1e4); this.g(51, Math.round(a1 * 1e4) / 1e4); }
+  text(p: Pt, h: number, s: string, layer: string, rot = 0) { this.head('TEXT', layer); this.g(10, mm(p[0] + this.ox)); this.g(20, mm(-(p[1] + this.oy))); this.g(30, 0); this.g(40, mm(h)); this.g(1, s.replace(/[\r\n]+/g, ' ')); if (rot) this.g(50, Math.round(rot * 1e4) / 1e4); }
   finish(): string {
     const layers = [...this.used].sort().map(n => `0\nLAYER\n2\n${n}\n70\n0\n62\n${LAYERS[n] ?? 7}\n6\nCONTINUOUS`).join('\n');
     return `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0\n0\nENDTAB\n0\nTABLE\n2\nLAYER\n70\n${this.used.size}\n${layers}\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n${this.out.join('\n')}\n0\nENDSEC\n0\nEOF\n`.replace(/\n\n/g, '\n');
@@ -38,7 +39,26 @@ const deg = (r: number) => ((r * 180) / Math.PI + 360) % 360;
 
 // the plan of one storey (plus the project's grid lines, which belong to every storey)
 export function planDxf(els: El[], lib: Lib[], stories: Story[], storyId: string): string {
-  const d = new Dxf(), list = [...stories].sort((a, b) => a.elevation_m - b.elevation_m), first = list[0]?.id;
+  const d = new Dxf(); planInto(d, els, lib, stories, storyId); return d.finish();
+}
+
+// a house with more than one storey: every floor plan in one drawing, laid out side by side with a title under each (never on top of each other)
+export function planDxfAll(els: El[], lib: Lib[], stories: Story[], gap = 3): string {
+  const d = new Dxf(), list = [...stories].sort((a, b) => a.elevation_m - b.elevation_m), first = list[0]?.id; let x = 0, base: number | null = null;
+  for (const st of list) {
+    const mine = els.filter(e => e.type !== 'grid' && (e.story_id ?? first) === st.id); if (!mine.length) continue;
+    const xs: number[] = [], ys: number[] = [];
+    for (const e of mine) { const g = e.geometry; for (const k of ['start', 'end', 'at']) if (g[k]) { xs.push(g[k][0]); ys.push(g[k][1]); } if (g.rect) { xs.push(g.rect[0], g.rect[2]); ys.push(g.rect[1], g.rect[3]); } for (const q of (g.poly ?? []) as Pt[]) { xs.push(q[0]); ys.push(q[1]); } }
+    if (!xs.length) continue; const x0 = Math.min(...xs), x1 = Math.max(...xs), y1 = Math.max(...ys); if (base === null) base = y1;
+    d.ox = x - x0; d.oy = 0; planInto(d, els.filter(e => e.type !== 'grid' || list.length === 1), lib, stories, st.id);
+    d.text([x0, y1 + 1.2], 0.45, `${st.name.toUpperCase()} PLAN`, 'A-TEXT');
+    x += x1 - x0 + gap;
+  }
+  return d.finish();
+}
+
+function planInto(d: Dxf, els: El[], lib: Lib[], stories: Story[], storyId: string): void {
+  const list = [...stories].sort((a, b) => a.elevation_m - b.elevation_m), first = list[0]?.id;
   const here = els.filter(e => e.type === 'grid' || (e.story_id ?? first) === storyId), of = (t: string) => here.filter(e => e.type === t);
   const walls = Object.fromEntries(of('wall').map(w => [w.id, w]));
   for (const e of [...of('slab'), ...of('roof')]) {
@@ -70,7 +90,6 @@ export function planDxf(els: El[], lib: Lib[], stories: Story[], storyId: string
   for (const e of of('label')) d.text(e.geometry.at, e.geometry.h ?? 0.25, String(e.geometry.text ?? ''), 'A-TEXT');
   for (const e of [...of('duct'), ...of('pipe')]) { const sp = lib.find(l => l.id === e.library_item_id)?.specs ?? {}, w = e.type === 'duct' ? (e.geometry.w_mm ?? sp.w_mm ?? 600) / 1000 : (e.geometry.dia_mm ?? sp.dia_mm ?? 110) / 1000; d.poly(rectPoly(e.geometry.start, e.geometry.end, w), e.type === 'duct' ? 'M-DUCT' : 'M-PIPE'); }
   for (const e of [...of('equipment'), ...of('fixture')]) if (e.geometry.at) d.circle(e.geometry.at, e.type === 'equipment' ? 0.5 : 0.2, 'M-EQPT');
-  return d.finish();
 }
 
 // an elevation or section from lib/views, as outlines in the (u, z) plane

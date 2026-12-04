@@ -35,7 +35,7 @@ import { buildSchedules, schedulesCsv } from '../lib/schedules';
 import { buildView, cutIntervals } from '../lib/views';
 import { drag, IDENTITY, qAxis, qMul, qRotate, turn, VIEWS } from '../lib/orbit';
 import { findFireCrossings, segCross } from '../lib/firedamper';
-import { planDxf, viewDxf } from '../lib/dxf';
+import { planDxf, planDxfAll, viewDxf } from '../lib/dxf';
 import { overhangOf, roofPlanBox } from '../lib/roof';
 import { faceCut, gableInfill, faceOutline, isPitched, ridgeAxis, roofFaces, roofLines, roofTop, slopeFactor } from '../lib/roof';
 import { circlePoints, holesOf, netArea, openingCount, roundsOf } from '../lib/model';
@@ -1364,5 +1364,16 @@ console.log('\nGable ends and furnishing');
   ok('copy adds a second solid', rebuild(m).bodies.length === 2);
   m.steps.push({ id: 'z', type: 'combine', name: 'Intersect', mode: 'intersect' } as any);
   ok('intersect of disjoint solids is empty or tiny', (rebuild(m).stats?.volume ?? 0) < 1e-3);
+}
+
+// ---- a house with two storeys: the floor plans are saved side by side, not on top of each other ----
+{
+  const sts: any[] = [{ id: 'g', name: 'Ground floor', elevation_m: 0, height_m: 3 }, { id: 'u', name: 'First floor', elevation_m: 3, height_m: 3 }];
+  const box = (sid: string): any[] => [[[0, 0], [10, 0]], [[10, 0], [10, 8]], [[10, 8], [0, 8]], [[0, 8], [0, 0]]].map(([a, b], i) => ({ id: sid + i, type: 'wall', story_id: sid, library_item_id: null, geometry: { start: a, end: b, height: 3, thickness: 0.2 } }));
+  const dxf = planDxfAll([...box('g'), ...box('u')], [], sts);
+  const xs = dxf.split('\n').filter((v, i, a) => a[i - 1] === '10').map(Number).filter(Number.isFinite);
+  ok('all-floors DXF has a title for each storey', dxf.includes('GROUND FLOOR PLAN') && dxf.includes('FIRST FLOOR PLAN'));
+  ok('all-floors DXF puts the second plan beside the first (clear of 0-10 m)', Math.min(...xs.filter(x => x > 10500)) >= 12899 && Math.max(...xs) >= 23000, String(Math.max(...xs)));
+  ok('single-storey DXF is unchanged by the offset', !planDxf([...box('g')], [], sts, 'g').includes('FIRST FLOOR'));
 }
 Promise.all(pend).then(() => { console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0); });

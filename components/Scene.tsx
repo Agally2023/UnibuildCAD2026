@@ -23,3 +23,6 @@ export default function Scene({ stories, lib, center, extent, quat, zoom }: P) {
     </Canvas>
   );
 }
+
+export const canExportModel = false;
+export async function exportModel(): Promise<Uint8Array | null> { return null; }

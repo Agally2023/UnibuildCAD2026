@@ -4,7 +4,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useModel } from '../../lib/useModel';
 import { groupByStory } from '../../lib/model';
 import { drag, Axis, Q, turn, VIEWS } from '../../lib/orbit';
-import Scene from '../../components/Scene';
+import Scene, { exportModel, canExportModel } from '../../components/Scene';
+import { saveFile } from '../../components/saveFile';
+import { supabase } from '../../lib/supabase';
+import { toIfc } from '../../lib/ifc';
+import { planDxf, planDxfAll } from '../../lib/dxf';
 
 const STEP = Math.PI / 12;   // 15 degrees
 
@@ -39,6 +43,12 @@ export default function View3D() {
     },
   }), []);
 
+  const [note, setNote] = useState('');
+  const nameOf = async () => { try { const { data } = await supabase.from('projects').select('name').eq('id', id).single(); return String(data?.name ?? 'Unibuild').replace(/[^A-Za-z0-9_-]+/g, '_'); } catch { return 'Unibuild'; } };
+  const guard = (f: () => Promise<string>) => async () => { try { setNote(await f()); } catch (e: any) { setNote('Could not save: ' + (e?.message ?? e)); } };
+  const save3d = guard(async () => { const b = await exportModel(); if (!b) throw new Error('the 3D model is not ready yet'); await saveFile(`${await nameOf()}-3D.glb`, b); return 'Saved the 3D model (.glb). Open it in Windows 3D Viewer, Blender, SketchUp or Revit.'; });
+  const savePlans = guard(async () => { const n = await nameOf(); await saveFile(stories.length > 1 ? `${n}-floor-plans.dxf` : `${n}-plan.dxf`, stories.length > 1 ? planDxfAll(els, lib, stories) : planDxf(els, lib, stories, stories[0]?.id ?? '')); return stories.length > 1 ? `Saved all ${stories.length} floor plans in one DXF, each storey laid out separately side by side.` : 'Saved the plan as DXF.'; });
+  const saveIfc = guard(async () => { const n = await nameOf(); await saveFile(`${n}.ifc`, toIfc(n, els, lib, stories)); return 'Saved the BIM model (.ifc) with every storey.'; });
   const rot = (a: Axis, dir: 1 | -1) => setQuat(q => turn(q, a, dir * STEP));
   const wrap = useRef<any>(null);
   useEffect(() => {
@@ -72,6 +82,13 @@ export default function View3D() {
           {Object.entries(VIEWS).map(([k, v]) => <Btn key={k} label={v.label} go={() => setQuat(v.q)} />)}
           <Btn label="Zoom −" go={() => setZoom(z => Math.max(0.15, z - 0.15))} /><Btn label="Zoom +" go={() => setZoom(z => Math.min(5, z + 0.15))} />
         </View>
+        <View style={s.row}>
+          <Text style={s.k}>Save</Text>
+          {canExportModel && <Btn label="3D model (.glb)" go={save3d} />}
+          <Btn label={stories.length > 1 ? 'All floor plans (.dxf)' : 'Plan (.dxf)'} go={savePlans} />
+          <Btn label="BIM (.ifc)" go={saveIfc} />
+          {!!note && <Text style={s.t}>{note}</Text>}
+        </View>
       </ScrollView>
     </View>
   );
@@ -79,7 +96,7 @@ export default function View3D() {
 const s = StyleSheet.create({
   backBtn: { position: 'absolute', top: 12, left: 12, backgroundColor: '#146c43', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, elevation: 4, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 4, zIndex: 10 },
   backT: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  wrap: { flex: 1 }, canvas: { flex: 1, backgroundColor: '#eef1f3' }, bar: { maxHeight: 150 },
+  wrap: { flex: 1 }, canvas: { flex: 1, backgroundColor: '#eef1f3' }, bar: { maxHeight: 190 },
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   t: { color: '#4f6a5b' }, k: { color: '#0a2e1f', fontWeight: '700', minWidth: 70 },
   btn: { borderWidth: 1, borderColor: '#146c43', borderRadius: 8, paddingHorizontal: 11, paddingVertical: 6, backgroundColor: '#fff' }, on: { backgroundColor: '#146c43' }, bt: { color: '#146c43', fontWeight: '600' },
