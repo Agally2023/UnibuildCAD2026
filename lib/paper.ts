@@ -18,7 +18,9 @@ export const PAPERS: PaperDef[] = [
   inch('Canvas and poster', 'C-16x20', '16 × 20 in', 20, 16), inch('Canvas and poster', 'C-18x24', '18 × 24 in', 24, 18), inch('Canvas and poster', 'C-24x36', '24 × 36 in', 36, 24),
   inch('Canvas and poster', 'C-30x40', '30 × 40 in', 40, 30), inch('Canvas and poster', 'C-20x20', '20 × 20 in square', 20, 20),
 ];
-export const PAPER_GROUPS = ['ISO A', 'ISO B', 'US', 'ANSI', 'Architectural', 'Canvas and poster'];
+export const MAXMM = 50000;
+PAPERS.push(def('Large sketch', 'L-1', 'Large 1.5 × 1 m', 1500, 1000), def('Large sketch', 'L-2', 'Large 3 × 2 m', 3000, 2000), def('Large sketch', 'L-3', 'Large 6 × 4 m', 6000, 4000), def('Large sketch', 'L-4', 'Large 12 × 8 m', 12000, 8000), def('Large sketch', 'L-5', 'Large 30 × 20 m', 30000, 20000));
+export const PAPER_GROUPS = ['ISO A', 'ISO B', 'US', 'ANSI', 'Architectural', 'Canvas and poster', 'Large sketch'];
 export const CUSTOM = 'custom';
 
 export type Orient = 'landscape' | 'portrait';
@@ -29,7 +31,7 @@ export const MARGINS = [0, 5, 10, 15, 20];
 // width and height in mm for a setup, with the orientation applied
 export function pageMm(s: PageSetup): [number, number] {
   let w: number, h: number;
-  if (s.key === CUSTOM) [w, h] = [Math.max(20, Math.min(3000, s.custom[0] || 20)), Math.max(20, Math.min(3000, s.custom[1] || 20))];
+  if (s.key === CUSTOM) [w, h] = [Math.max(20, Math.min(MAXMM, s.custom[0] || 20)), Math.max(20, Math.min(MAXMM, s.custom[1] || 20))];
   else { const p = PAPERS.find(q => q.key === s.key) ?? PAPERS[3]; [w, h] = [p.w, p.h]; }
   const long = Math.max(w, h), short = Math.min(w, h);
   return s.orient === 'portrait' ? [short, long] : [long, short];

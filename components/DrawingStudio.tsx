@@ -15,7 +15,7 @@ import { pageMm } from '../lib/paper';
 import type { PartDoc } from '../lib/parts';
 import type { Mesh } from '../lib/solid';
 
-type Props = { parts: PartDoc[]; bom?: import('../lib/assembly').BomRow[]; doc: PartDoc; mesh: Mesh; values: Record<string, number>; mass: number; matName: string; look: { color: string; metal: number }; commit: (fn: (d: PartDoc) => PartDoc) => void; setMsg: (m: string) => void; base: string; save: (name: string, content: string) => Promise<void>; onPdf: () => void; onPrint: () => void; phone: boolean };
+type Props = { parts: PartDoc[]; bom?: import('../lib/assembly').BomRow[]; doc: PartDoc; mesh: Mesh; values: Record<string, number>; mass: number; matName: string; look: { color: string; metal: number }; commit: (fn: (d: PartDoc) => PartDoc) => void; setMsg: (m: string) => void; base: string; save: (name: string, content: string) => Promise<void>; onPdf: () => void; onPrint: () => void; phone: boolean; startGrid?: boolean; startGroup?: 'view' | 'ann' | 'sketch' | 'sheet' | 'asm' | 'out' };
 
 type Tool = { key: string; label: string; n: number; help: string };
 const T = (key: string, label: string, n: number, help: string): Tool => ({ key, label, n, help });
@@ -66,28 +66,28 @@ const nm = (t: string) => { const v = parseFloat(t.replace(',', '.')); return is
 
 export default function DrawingStudio(p: Props) {
   const { doc, mesh, values, commit, setMsg } = p;
-  const [si, setSi] = useState(0), [group, setGroup] = useState<'view' | 'ann' | 'sketch' | 'sheet' | 'asm' | 'out'>('view'), [tool, setTool] = useState('select'), [sel, setSel] = useState<string | null>(null);
+  const [si, setSi] = useState(0), [group, setGroup] = useState<'view' | 'ann' | 'sketch' | 'sheet' | 'asm' | 'out'>(p.startGroup ?? 'view'), [tool, setTool] = useState('select'), [sel, setSel] = useState<string | null>(null);
   const [pend, setPend] = useState<{ view: string; pts: Pt[]; circ?: { cx: number; cy: number; r: number }; ids?: string[] } | null>(null), [over, setOver] = useState<DrawingDoc | null>(null), [zoom, setZoom] = useState(1);
   const [txt, setTxt] = useState('NOTE'), [secKind, setSecKind] = useState<'full' | 'half' | 'offset'>('full'), [secDir, setSecDir] = useState<'h' | 'v'>('h'), [round, setRound] = useState(true), [gdtSym, setGdtSym] = useState<string>('pos'), [weldT, setWeldT] = useState<string>('fillet');
   const [hover, setHover] = useState<Pt | null>(null);
   const [vp, setVp] = useState({ z: 1, x: 0, y: 0 }), [full, setFull] = useState(Platform.OS === 'web'), [ribOpen, setRibOpen] = useState(true), [propsOpen, setPropsOpen] = useState(true);
-  const [sk, setSk] = useState({ sides: 6, inscribed: true, filletR: 5, chamD: 3, offD: 5, rows: 2, cols: 3, dx: 20, dy: 20, polN: 6, polFill: 360, turn: true, rotA: 90, scK: 2, keep: true, lt: 'cont' as 'cont' | 'hid' | 'cen', w: 0.5, ortho: false, grid: false, gridG: 5, osnap: true });
+  const [sk, setSk] = useState({ sides: 6, inscribed: true, filletR: 5, chamD: 3, offD: 5, rows: 2, cols: 3, dx: 20, dy: 20, polN: 6, polFill: 360, turn: true, rotA: 90, scK: 2, keep: true, lt: 'cont' as 'cont' | 'hid' | 'cen', w: 0.5, ortho: false, grid: !!p.startGrid, gridG: p.startGrid ? 50 : 5, osnap: true });
   const [many, setMany] = useState<string[]>([]), [cmd, setCmd] = useState('');
   const vpRef = useRef<any>(null), coordRef = useRef<any>(null), fitted = useRef(true), ptrs = useRef(new Map<number, { x: number; y: number }>()), gest = useRef<any>(null), tap = useRef<any>(null), cur = useRef<Pt | null>(null);
-  const BASE = 4;   // screen pixels per millimetre at zoom 1
   const wrap = useRef<any>(null), drag = useRef<null | { id: string; kind: 'view' | 'ann'; x0: number; y0: number; moved: boolean; start: DrawingDoc }>(null);
   const ctx: Ctx = useMemo(() => ({ doc, mesh, values, material: p.matName, mass: p.mass, bom: p.bom, date: new Date().toISOString().slice(0, 10), color: p.look.color, shine: p.look.metal, images: !over }), [doc, mesh, values, p.matName, p.mass, p.look, p.bom, !!over]);
   const stored = doc.drawing;
   const auto = useMemo(() => (stored ? null : newDrawing(ctx)), [stored, doc.name, mesh]);   // shown until the first change is made
   const dd = over ?? stored ?? auto!;
   const sIdx = Math.min(si, dd.sheets.length - 1), sh = dd.sheets[sIdx];
+  const BASE = Math.min(4, 2400 / Math.max(...pageMm(sh.size)));   // screen pixels per mm at zoom 1; shrinks on huge sheets so the DOM stays small
   const r: Rendered = useMemo(() => renderDrawing(dd, sIdx, ctx), [dd, sIdx, ctx]);
   const save = (nd: DrawingDoc) => commit(d => ({ ...d, drawing: nd }));
   const edit = (fn: (d: DrawingDoc, sh: Sheet) => void) => { const nd = cloneDoc(stored ?? dd); fn(nd, nd.sheets[Math.min(sIdx, nd.sheets.length - 1)]); save(nd); setOver(null); };
   const selView = sh.views.find(v => v.id === sel), selAnn = sh.anns.find(a => a.id === sel);
   const tdef = ALL_TOOLS.find(t => t.key === tool);
   useEffect(() => { setPend(null); }, [tool, sIdx]);
-  const baseSvg = useMemo(() => toSvg(r.prims, r.page).replace(/width="[\d.]+" height="[\d.]+"/, 'style="width:100%;height:100%;display:block"'), [r]);
+  const baseSvg = useMemo(() => toSvg(r.prims, r.page).replace(/width="[\d.]+" height="[\d.]+"/, 'style="width:100%;height:100%;display:block"').replace('fill="#ffffff"/>', 'fill="none"/>'), [r]);   // paper colour and grid come from the sheet behind
   const mmpp = 1 / (BASE * vp.z);   // millimetres per screen pixel
 
 
@@ -575,7 +575,7 @@ export default function DrawingStudio(p: Props) {
       {group === 'sketch' && <View style={s.cmd}><Text style={s.k}>Command</Text><TextInput testID="dw-cmd" value={cmd} onChangeText={setCmd} onSubmitEditing={() => runCmd(cmd)} placeholder="L, C, M … or 50,40 or @10,5 or a number" autoCapitalize="none" autoCorrect={false} style={[s.inp, { flex: 1 }]} /><Btn id="dw-cmd-go" label="Enter" go={() => runCmd(cmd)} /></View>}
       <View style={{ flex: 1, minHeight: full ? 180 : 420 }}>
         {Platform.OS === 'web' ? React.createElement('div', { ref: vpRef, 'data-testid': 'drawing-viewport', onPointerDown: onDown, onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: onCancel, onPointerLeave: () => setHover(null), style: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden', background: '#c4cec8', touchAction: 'none', userSelect: 'none', cursor: tool === 'select' ? 'default' : tool === 'pan' ? 'grab' : 'crosshair' } },
-          React.createElement('div', { ref: wrap, 'data-testid': 'drawing-sheet', style: { position: 'absolute', left: 0, top: 0, width: r.page[0] * BASE, height: r.page[1] * BASE, transformOrigin: '0 0', transform: `translate(${vp.x}px, ${vp.y}px) scale(${vp.z})`, background: '#fff', boxShadow: '0 1px 8px rgba(0,0,0,0.35)', lineHeight: 0 } },
+          React.createElement('div', { ref: wrap, 'data-testid': 'drawing-sheet', style: { position: 'absolute', left: 0, top: 0, width: r.page[0] * BASE, height: r.page[1] * BASE, transformOrigin: '0 0', transform: `translate(${vp.x}px, ${vp.y}px) scale(${vp.z})`, background: '#fff', ...(sk.grid && sk.gridG * BASE * vp.z >= 5 ? { backgroundImage: `linear-gradient(transparent calc(100% - ${(1.2 / vp.z).toFixed(2)}px), #9db4c8 100%), linear-gradient(90deg, transparent calc(100% - ${(1.2 / vp.z).toFixed(2)}px), #9db4c8 100%)`, backgroundSize: `${sk.gridG * BASE}px ${sk.gridG * BASE}px` } : {}), boxShadow: '0 1px 8px rgba(0,0,0,0.35)', lineHeight: 0 } },
             React.createElement('div', { style: { width: '100%', height: '100%' }, dangerouslySetInnerHTML: { __html: baseSvg } }),
             React.createElement('div', { style: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', pointerEvents: 'none' }, dangerouslySetInnerHTML: { __html: overlaySvg } }))) : <Text style={s.k}>The drawing editor is in the web version.</Text>}
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 8, top: 8, gap: 6, zIndex: 6 }}>

@@ -21,6 +21,7 @@ import { buildVehicle } from '../../lib/vmodel';
 import { FINISHES, finishLook, paintFor } from '../../lib/materials';
 import { newVehicleProject, VEHICLE_KINDS } from '../../lib/vproject';
 import { PRIM_LABEL, type PrimShape } from '../../lib/prims';
+import { blankDoc } from '../../lib/dwg';
 import { newPart, rebuild, sampleBracket, type CombineStep, type PrimStep, type XformStep, type FeatureStep, type HoleStep, type LoftStep, type MirrorStep, type Op, type PartDoc, type PatternStep, type SketchStep, type Step, type SweepStep, type ThreadStep } from '../../lib/parts';
 import { featureEdges, toStl } from '../../lib/solid';
 import { wirePath } from '../../lib/wire';
@@ -31,7 +32,10 @@ import { askConfirm } from '../../components/confirm';
 
 type Tool = 'select' | 'line' | 'rect' | 'circle' | 'axis' | 'polygon';
 // Each workspace (Mechanical, Automotive) has the same six tabs; what is inside Templates differs
-const TABS = [['tpl', 'Templates'], ['home', 'Home'], ['solid', 'Solid'], ['edit', 'Sketch'], ['inspect', 'Analysis'], ['draw', 'Drawing'], ['opts', 'View'], ['file', 'File'], ['mods', 'Modules']] as const;
+const EMPTY_MESH = { v: [] as number[], f: [] as number[] };
+export const boardDoc = (): PartDoc => { const d = newPart('Sketch board'); const dd = blankDoc({ key: 'L-2', orient: 'landscape', custom: [3000, 2000], margin: 0 }); dd.border = false; dd.zones = false; dd.titleBlock = false; return { ...d, drawing: dd }; };
+function loadBoard(): PartDoc { try { const j = typeof localStorage !== 'undefined' ? localStorage.getItem('ub-board') : null; if (j) { const d = JSON.parse(j); if (d?.drawing?.sheets?.length) return d; } } catch { /* fresh */ } return boardDoc(); }
+const TABS = [['tpl', 'Templates'], ['home', 'Home'], ['solid', 'Solid'], ['edit', 'Sketch'], ['board', '2D Board'], ['inspect', 'Analysis'], ['draw', 'Drawing'], ['opts', 'View'], ['file', 'File'], ['mods', 'Modules']] as const;
 type Tab = typeof TABS[number][0];
 type WS = 'mech' | 'auto';
 const PLANES = ['XY', 'XZ', 'YZ'] as const;
@@ -74,6 +78,8 @@ export default function Parts() {
   const railRef = useRef<ScrollView>(null), railX = useRef(0);
   const rail = (dir: number) => { const x = Math.max(0, railX.current + dir * 420); railX.current = x; railRef.current?.scrollTo({ x, animated: true }); };
   const [msg, setMsg] = useState('');
+  const [board, setBoard] = useState<PartDoc>(loadBoard);
+  const commitBoard = (fn: (d: PartDoc) => PartDoc) => setBoard(b => { const n = fn(b); try { localStorage.setItem('ub-board', JSON.stringify(n)); } catch { /* full or blocked */ } return n; });
 
   useEffect(() => { AsyncStorage.getItem(key).then(v => { try { const p = v ? JSON.parse(v) : null; if (Array.isArray(p) && p.length) setParts(p); } catch { /* start fresh */ } setReady(true); }).catch(() => setReady(true)); }, [key]);
   useEffect(() => { if (ready) AsyncStorage.setItem(key, JSON.stringify(parts)).catch(() => {}); }, [parts, ready, key]);
@@ -437,7 +443,9 @@ export default function Parts() {
 
   const Center = (
     <View style={s.center}>
-      {tab === 'draw' && Platform.OS === 'web' && doc.kind !== 'vehicle' && printWhat === 'sheet' ? (
+      {tab === 'board' ? (
+        Platform.OS === 'web' ? <DrawingStudio key="board" doc={board} parts={[board]} mesh={EMPTY_MESH} values={{}} mass={0} matName="" look={lookD} commit={commitBoard} setMsg={setMsg} base="sketch" save={saveFile} onPdf={() => setMsg('Use File ▸ Print / PDF inside the board')} onPrint={() => setMsg('Use File ▸ Print / PDF inside the board')} phone={!wide} startGroup="sketch" startGrid /> : <Text style={s.hint}>The 2D board needs the web or desktop app.</Text>
+      ) : tab === 'draw' && Platform.OS === 'web' && doc.kind !== 'vehicle' && printWhat === 'sheet' ? (
         <DrawingStudio doc={doc} parts={parts} bom={asmData?.bom} mesh={dMesh} values={R.values} mass={dMass} matName={asmData ? 'VARIOUS' : matName} look={lookD} commit={commit} setMsg={setMsg} base={base} save={saveFile} onPdf={() => { void doPdf(); }} onPrint={doPrint} phone={!wide} />
       ) : tab === 'draw' ? (
         <ScrollView contentContainerStyle={{ padding: 10 }}>
@@ -543,6 +551,7 @@ export default function Parts() {
   }, [ready, tpl, tabQ]);
   const fromTemplate = (mk: () => PartDoc) => { newDoc(mk()); setTab('home'); setMsg('Template opened as a new part. Change its parameters on the left, or any step in the timeline.'); };
   const TAB_HINT: Record<Tab, string> = {
+    board: 'A blank, very large 2D sheet with no template: draw, modify, dimension and constrain like AutoCAD or SolidWorks. Saved on this device.',
     draw: 'An engineering drawing sheet made from the part: three views, a hatched half section, an isometric view, sizes, callouts and a title block. Download it as SVG or print it.',
     tpl: ws === 'mech' ? 'Ready-made parametric machine parts. Each opens as a new part: change the parameters (left) to resize it, or open any step to see how it was built.' : 'Complete vehicles, brand models, vehicle parts and components. Open one, then change its parameters and the whole thing rebuilds. Brand models use the maker\'s published dimensions and kerb weight with a generic body style, not the maker\'s own design.',
     home: 'Build from scratch: add a Box, Cylinder, Sphere or Cone, copy it, arrange copies with an Array, then Subtract them from the first solid. Or type commands in the command line under the view.',

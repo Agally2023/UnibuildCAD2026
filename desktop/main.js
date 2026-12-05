@@ -30,7 +30,14 @@ function createWindow() {
   void win.loadURL('app://unibuild/');
 }
 
-async function get(url, ms = 15000) { const r = await net.fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error(url + ' ' + r.status); return r; }
+async function get(url, ms = 45000) {   // slow or patchy mobile data: three tries, each with its own time limit
+  let last;
+  for (let a = 0; a < 3; a++) {
+    try { const r = await net.fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error(url + ' ' + r.status); return r; }
+    catch (e) { last = e; await new Promise(res => setTimeout(res, 1500 * (a + 1))); }
+  }
+  throw last;
+}
 
 // Looks for a newer build and downloads it whole into a temporary folder, then moves it into place. A half download is never used.
 async function check() {
@@ -46,7 +53,7 @@ async function check() {
     fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(dest, { recursive: true, force: true });
     let i = 0;
     const worker = async () => { while (i < files.length) { const f = files[i++]; const out = path.join(tmp, f); if (!path.normalize(out).startsWith(tmp)) throw new Error('bad path'); fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, Buffer.from(await (await get(SITE + f.split('/').map(encodeURIComponent).join('/'), 60000)).arrayBuffer())); } };
-    await Promise.all(Array.from({ length: 6 }, worker));
+    await Promise.all(Array.from({ length: 4 }, worker));
     fs.writeFileSync(path.join(tmp, 'version.json'), JSON.stringify(remote));
     if (!fs.existsSync(path.join(tmp, 'index.html'))) throw new Error('incomplete');
     fs.renameSync(tmp, dest);
