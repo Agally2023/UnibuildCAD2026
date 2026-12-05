@@ -1376,4 +1376,14 @@ console.log('\nGable ends and furnishing');
   ok('all-floors DXF puts the second plan beside the first (clear of 0-10 m)', Math.min(...xs.filter(x => x > 10500)) >= 12899 && Math.max(...xs) >= 23000, String(Math.max(...xs)));
   ok('single-storey DXF is unchanged by the offset', !planDxf([...box('g')], [], sts, 'g').includes('FIRST FLOOR'));
 }
+
+// ---- no gap between storeys when the project's storeys are taller than the template's ----
+{
+  const h2 = BUILDINGS.find(b => b.key === 'house-2')!;
+  const pl = placeBuilding(h2, [{ id: 's0', name: 'Ground floor', elevation_m: 0, height_m: 3.6 }], [], lib);
+  const w0 = pl.rows.find(r => r.story === 0 && r.type === 'wall')!, up = pl.stories[1];
+  ok('ground walls reach the next storey (3.6 m project storey)', Math.abs(w0.geometry.height - 3.6) < 1e-6 && Math.abs(up.elevation_m - 3.6) < 1e-6, String(w0.geometry.height));
+  const sl = pl.rows.find(r => r.story === 0 && r.type === 'slab')!; ok('ground slab sits at the top of the storey', Math.abs(sl.geometry.z1 - 3.6) < 1e-6);
+  const rf = pl.rows.find(r => r.type === 'roof')!; ok('roof starts at the top of the upper storey', Math.abs(rf.geometry.z0 - 3) < 1e-6, String(rf.geometry.z0));
+}
 Promise.all(pend).then(() => { console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0); });

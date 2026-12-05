@@ -36,7 +36,14 @@ export function placeBuilding(b: Building, stories: Story[], els: El[], lib: Lib
   b.els.forEach(e => { if (e.key) wallIds[e.key] = ids(); });
   const rows: Placed['rows'] = b.els.map(e => {
     const id = e.key ? wallIds[e.key] : ids();
-    const g = e.wall ? { ...e.g, wall_id: wallIds[e.wall] } : shift(e.g, dx);
+    let g = e.wall ? { ...e.g, wall_id: wallIds[e.wall] } : shift(e.g, dx);
+    // the storey this lands on may be taller than the template's (a project's ground floor is 3.6 m, the house 3.0 m): stretch walls and lift floors/roofs so no gap opens between storeys
+    const dh = b.storeys[e.s] && out[e.s] ? out[e.s].height_m - b.storeys[e.s].h : 0;
+    if (Math.abs(dh) > 1e-6) {
+      if (e.type === 'wall' && g.height !== undefined) g = { ...g, height: +(g.height + dh).toFixed(3) };
+      else if ((e.type === 'slab' || e.type === 'roof') && g.z0 !== undefined) g = { ...g, z0: +(g.z0 + dh).toFixed(3), z1: +(g.z1 + dh).toFixed(3) };
+      else if (e.type === 'deco' && g.z1 !== undefined && g.z0 !== undefined && g.z0 > 1.5) g = { ...g, z0: +(g.z0 + dh).toFixed(3), z1: +(g.z1 + dh).toFixed(3) };
+    }
     return { id, story: e.s, type: e.type, geometry: g, lib: e.lib ? pick(e.lib, e.g.width_m) : null };
   });
   return { stories: out, rows, dx };
