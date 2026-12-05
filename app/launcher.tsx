@@ -237,7 +237,7 @@ export default function Start() {
               <Text style={s.ct}>Unibuild CAD</Text>
               <Text style={s.cs}>Version {require('../package.json').version}{thisBuild() ? ` · build ${thisBuild()}` : ' · development build'}</Text>
               <Text testID="update-status" style={[s.cs, { color: chk?.state === 'available' ? C.amber : chk?.state === 'current' ? C.green : C.dim }]}>
-                {checking ? 'Checking…' : !chk ? '' : chk.state === 'available' ? (isShell() ? 'A new version has been downloaded. Restart to use it.' : 'A new version is ready.') : chk.state === 'current' ? `You have the latest version${checkedAt ? ` (checked ${checkedAt})` : ''}.` : chk.state === 'offline' ? 'Connect to Wi-Fi or mobile data to check for updates.' : chk.state === 'dev' ? 'Update checks work in the installed app.' : 'Could not reach the update server. Try again.'}
+                {checking ? 'Checking…' : !chk ? '' : chk.state === 'available' ? (isShell() ? 'A new version has been downloaded. Restart to use it.' : 'A new version is ready.') : chk.state === 'current' ? `You have the latest version${checkedAt ? ` (checked ${checkedAt})` : ''}.` : chk.state === 'offline' ? 'Connect to Wi-Fi or mobile data to check for updates.' : chk.state === 'dev' ? 'Update checks work in the installed app.' : `Could not reach the update server. Try again.${chk.why ? ` (${chk.why.slice(0, 120)})` : ''}`}
               </Text>
               <View style={s.row}>
                 <Pressable testID="update-check" onPress={() => { void doCheck(); }} style={[s.btn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line }]}><Text style={s.bt}>Check for updates</Text></Pressable>

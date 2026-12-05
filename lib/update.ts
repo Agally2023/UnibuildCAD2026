@@ -9,7 +9,7 @@ export const isShell = () => Platform.OS === 'web' && typeof window !== 'undefin
 export const thisBuild = (): string => (Platform.OS === 'web' && typeof document !== 'undefined' ? document.querySelector('meta[name="unibuild-build"]')?.getAttribute('content') : null) ?? '';
 export const online = () => (typeof navigator !== 'undefined' ? navigator.onLine !== false : true);
 
-export type Check = { state: 'current' | 'available' | 'offline' | 'error' | 'dev'; remote?: string; built?: string };
+export type Check = { state: 'current' | 'available' | 'offline' | 'error' | 'dev'; remote?: string; built?: string; why?: string };
 
 // ---- the Windows and Android apps update themselves in the background: the new build is downloaded into the app's own storage,
 // then "Update now" switches to it. Nothing is uninstalled and the projects stay where they are. ----
@@ -18,13 +18,21 @@ const W = () => (typeof window !== 'undefined' ? (window as any) : {});
 const electron = () => W().ubShell as { check(): Promise<{ state: string; remote?: string }>; apply(): Promise<boolean>; onReady(cb: (v: string) => void): void } | undefined;
 const capUpdater = () => W().Capacitor?.Plugins?.CapacitorUpdater as any;
 let capReady: any = null;
+async function getRetry(url: string, tries = 3, ms = 20000): Promise<Response> {   // patchy mobile data: try again before giving up
+  let last: any;
+  for (let a = 0; a < tries; a++) {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), ms);
+    try { const r = await fetch(url, { cache: 'no-store', signal: ac.signal }); if (!r.ok) throw new Error(`server answered ${r.status}`); return r; }
+    catch (e) { last = e; await new Promise(res => setTimeout(res, 1200 * (a + 1))); } finally { clearTimeout(to); }
+  }
+  throw last;
+}
 async function shellCheck(): Promise<Check> {
   try {
     const e = electron();
-    if (e) { const r = await e.check(); return r.state === 'ready' ? { state: 'available', remote: r.remote } : r.state === 'current' ? { state: 'current' } : r.state === 'offline' ? { state: 'offline' } : r.state === 'busy' ? { state: 'current' } : { state: 'error' }; }
-    const u = capUpdater(); if (!u) return { state: 'error' };
-    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 10000);
-    const remote = await (await fetch(`${OTA}version.json?t=${Date.now()}`, { cache: 'no-store', signal: ac.signal }).finally(() => clearTimeout(to))).json();
+    if (e) { const r = await e.check(); return r.state === 'ready' ? { state: 'available', remote: r.remote } : r.state === 'current' ? { state: 'current' } : r.state === 'offline' ? { state: 'offline' } : r.state === 'busy' ? { state: 'current' } : { state: 'error', why: (r as any).message }; }
+    const u = capUpdater(); if (!u) return { state: 'error', why: 'updater not available in this app' };
+    const remote = await (await getRetry(`${OTA}version.json?t=${Date.now()}`)).json();
     if (!remote.build || remote.build === thisBuild()) return { state: 'current' };
     if (!capReady || capReady.version !== remote.build) {
       const have = ((await u.list?.())?.bundles ?? []).find((b: any) => b.version === remote.build);   // already downloaded on an earlier start
@@ -32,7 +40,7 @@ async function shellCheck(): Promise<Check> {
       try { await u.next?.(capReady); } catch {}   // and used from the next launch even if nobody taps Restart
     }
     return { state: 'available', remote: remote.build };
-  } catch { return { state: online() ? 'error' : 'offline' }; }
+  } catch (e: any) { return online() ? { state: 'error', why: String(e?.message ?? e) } : { state: 'offline' }; }
 }
 export async function applyShellUpdate() { const e = electron(); if (e) { await e.apply(); return; } const u = capUpdater(); if (u && capReady) await u.set(capReady); }
 export async function checkForUpdate(): Promise<Check> {
@@ -41,10 +49,9 @@ export async function checkForUpdate(): Promise<Check> {
   if (isShell()) return shellCheck();
   try {
     const root = isShell() ? SITE : new URL(document.querySelector('script[src*="/_expo/"]')?.getAttribute('src')?.split('_expo')[0] ?? '/', window.location.href).href;
-    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
-    const r = await fetch(`${root}version.json?t=${Date.now()}`, { cache: 'no-store', signal: ac.signal }).finally(() => clearTimeout(to)); if (!r.ok) return { state: 'error' };
+    const r = await getRetry(`${root}version.json?t=${Date.now()}`, 2, 10000);
     const j = await r.json(); return { state: j.build && j.build !== mine ? 'available' : 'current', remote: j.build, built: j.built };
-  } catch { return { state: online() ? 'error' : 'offline' }; }
+  } catch (e: any) { return online() ? { state: 'error', why: String(e?.message ?? e) } : { state: 'offline' }; }
 }
 // web: drop the stored copy so the next load fetches the new build, then reload. Projects live in IndexedDB and are not touched.
 export async function applyUpdate() {

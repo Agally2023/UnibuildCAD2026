@@ -1123,7 +1123,8 @@ ok('mep: no plant gives a clear message', planMep({ els: [mel('o', 'fixture', { 
   ok('every size is listed landscape and unique', PAPERS.every(p => p.w >= p.h) && new Set(PAPERS.map(p => p.key)).size === PAPERS.length);
   const cu = pageMm({ key: CUSTOM, orient: 'landscape', custom: [200, 500], margin: 0 });
   ok('a custom size takes the orientation too', cu[0] === 500 && cu[1] === 200 && pageMm({ key: CUSTOM, orient: 'portrait', custom: [500, 200], margin: 0 })[1] === 500);
-  ok('a custom size is kept to a sane range', pageMm({ key: CUSTOM, orient: 'landscape', custom: [0, 99999], margin: 0 })[0] <= 3000);
+  ok('a custom size is kept to a sane range', pageMm({ key: CUSTOM, orient: 'landscape', custom: [0, 999999], margin: 0 })[0] <= 50000 && pageMm({ key: CUSTOM, orient: 'landscape', custom: [20000, 9000], margin: 0 })[0] === 20000);
+  ok('large sketch sheets exist up to 30 m', pageMm({ key: 'L-5', orient: 'landscape', custom: [0, 0], margin: 0 })[0] === 30000);
   const fb = fitBox([400, 200], [297, 210], 10);
   ok('artwork fits inside the margins and is centred', Math.abs(fb.w - 277) < 1e-6 && fb.x === 10 && Math.abs(fb.y - (210 - fb.h) / 2) < 1e-6 && fb.h < 190);
   ok('svgBox reads the viewBox', svgBox('<svg viewBox="0 0 1260 891" width="3780">')[0] === 1260 && svgBox('<svg width="300" height="200">')[1] === 200);
