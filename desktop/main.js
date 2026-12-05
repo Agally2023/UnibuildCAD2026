@@ -74,7 +74,7 @@ app.whenReady().then(() => {
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, 'index.html');   // every screen is a route inside index.html
     return net.fetch(pathToFileURL(file).toString());
   });
-  ipcMain.handle('ub-check', () => check());
+  ipcMain.handle('ub-check', () => process.windowsStore ? { state: 'current' } : check());   // the Microsoft Store updates this build itself
   ipcMain.handle('ub-apply', () => { if (pending) { root = pending.dir; pending = null; } win?.webContents.reloadIgnoringCache(); return true; });
   Menu.setApplicationMenu(null);
   createWindow();

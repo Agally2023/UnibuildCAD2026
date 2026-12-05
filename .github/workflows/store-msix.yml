@@ -1,0 +1,38 @@
+# Builds the Microsoft Store package (.msix) for upload to Partner Center.
+# Run from Actions > Microsoft Store package > Run workflow, filling in the three values
+# shown on Partner Center > your app > Product identity. The Store signs the package itself.
+name: Microsoft Store package
+on:
+  workflow_dispatch:
+    inputs:
+      identity_name: { description: 'Package/Identity/Name', required: true }
+      publisher: { description: 'Package/Identity/Publisher (CN=...)', required: true }
+      publisher_display_name: { description: 'Package/Properties/PublisherDisplayName', required: true }
+      version: { description: 'Package version, four parts, last part 0', default: '1.0.0.0', required: true }
+jobs:
+  msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run build:web
+      - name: Copy the web build into the desktop app
+        shell: bash
+        run: mkdir -p desktop/app && cp -r dist/. desktop/app/
+      - name: Build the MSIX
+        working-directory: desktop
+        shell: bash
+        run: |
+          npm install
+          npx electron-builder --win appx --x64 --publish never \
+            -c.appx.identityName="${{ inputs.identity_name }}" \
+            -c.appx.publisher="${{ inputs.publisher }}" \
+            -c.appx.publisherDisplayName="${{ inputs.publisher_display_name }}" \
+            -c.appx.applicationId=UnibuildCAD \
+            -c.appx.displayName="Unibuild CAD" \
+            -c.appx.artifactName='Unibuild-CAD-Store.${ext}' \
+            -c.extraMetadata.version="${{ inputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: unibuild-cad-store-package, path: desktop/release/*.appx }
